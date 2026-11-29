@@ -12,6 +12,7 @@ enum class ColumnType(val label: String) {
     MONTANT("Montant"),
     TELEPHONE("Téléphone"),
     MATRICULE("Matricule / Identifiant"),
+    MATRICULE_AGENT("Matricule ou code d'agent (permanent / contractuel)"),
     LISTE("Liste déroulante"),
     BOOLEEN("Booléen (Oui/Non)");
 
@@ -26,8 +27,12 @@ data class ColumnDef(
     val type: ColumnType = ColumnType.TEXTE,
     val required: Boolean = false,
     val duplicateKey: Boolean = false,
+    /** Valeurs autorisées. Une entrée peut porter des équivalences : « Mathématiques = Maths, Math ». */
     val listValues: List<String> = emptyList(),
-)
+) {
+    /** Forme retenue de chaque valeur, sans les équivalences. */
+    val listCanonical: List<String> get() = listValues.map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }
+}
 
 /** Valeur brute lue dans un fichier source. */
 sealed interface RawValue {

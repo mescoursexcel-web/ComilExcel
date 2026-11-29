@@ -86,7 +86,7 @@ object XlsxWriter {
             ColumnType.DECIMAL -> ST_DECIMAL
             else -> ST_DEFAULT
         }
-        type == ColumnType.MATRICULE || type == ColumnType.TELEPHONE -> ST_TEXT
+        type == ColumnType.MATRICULE || type == ColumnType.MATRICULE_AGENT || type == ColumnType.TELEPHONE -> ST_TEXT
         else -> ST_DEFAULT
     }
 

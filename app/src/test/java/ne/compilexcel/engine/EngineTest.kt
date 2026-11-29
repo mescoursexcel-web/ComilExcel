@@ -57,4 +57,16 @@ class EngineTest {
         assertTrue(back.rows[0].cells[2] is RawValue.DateValue)
         f.delete()
     }
+
+    @Test fun equivalencesEtMatricules() {
+        val mat = ColumnDef("Matières", ColumnType.LISTE, listValues = listOf("Mathématiques = Maths, Math", "Histoire-Géographie = HG, H-G", "Français"))
+        assertEquals("Mathématiques", TypeConverter.convert(RawValue.Text("Maths"), mat).value.display())
+        assertEquals("Histoire-Géographie", TypeConverter.convert(RawValue.Text("H-G"), mat).value.display())
+        assertEquals("Français", TypeConverter.convert(RawValue.Text("Francais"), mat).value.display())
+        val ag = ColumnDef("Code/Matricule", ColumnType.MATRICULE_AGENT)
+        assertEquals(null, TypeConverter.convert(RawValue.Text("159822/S"), ag).kind)
+        assertEquals(null, TypeConverter.convert(RawValue.Text("S810281"), ag).kind)
+        assertEquals(AnomalyKind.FORMAT_INCORRECT, TypeConverter.convert(RawValue.Text("S81028"), ag).kind)
+        assertEquals("S131389 ?", TypeConverter.convert(RawValue.Text("6131389"), ag).suggestion)
+    }
 }

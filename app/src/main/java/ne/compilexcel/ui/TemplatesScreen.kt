@@ -119,7 +119,10 @@ private data class EditCol(
 ) {
     fun toDef() = ColumnDef(
         name.trim(), type, required, duplicateKey,
-        if (type == ColumnType.LISTE) listValues.split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() } else emptyList(),
+        if (type != ColumnType.LISTE) emptyList()
+        // Une valeur par ligne ; « Mathématiques = Maths, Math » déclare des équivalences.
+        else if ('\n' in listValues || '=' in listValues) listValues.split('\n', ';').map { it.trim() }.filter { it.isNotEmpty() }
+        else listValues.split(',').map { it.trim() }.filter { it.isNotEmpty() },
     )
 }
 
@@ -142,12 +145,12 @@ fun TemplateEditorScreen(mainVm: MainViewModel, nav: NavHostController, id: Long
         if (id > 0) {
             repo.template(id)?.let { t ->
                 name = t.name
-                cols.addAll(t.columns.map { EditCol(original = it.name, name = it.name, type = it.type, required = it.required, duplicateKey = it.duplicateKey, listValues = it.listValues.joinToString(", ")) })
+                cols.addAll(t.columns.map { EditCol(original = it.name, name = it.name, type = it.type, required = it.required, duplicateKey = it.duplicateKey, listValues = it.listValues.joinToString("\n")) })
             }
         } else {
             mainVm.templateDraft?.let { (n, c) ->
                 name = n
-                cols.addAll(c.map { EditCol(name = it.name, type = it.type, listValues = it.listValues.joinToString(", ")) })
+                cols.addAll(c.map { EditCol(name = it.name, type = it.type, listValues = it.listValues.joinToString("\n")) })
                 preview = mainVm.templateDraftPreview
                 mainVm.templateDraft = null
                 mainVm.templateDraftPreview = null
@@ -162,7 +165,7 @@ fun TemplateEditorScreen(mainVm: MainViewModel, nav: NavHostController, id: Long
         if (uri != null) mainVm.run("Lecture de la structure du fichier…", { repo.readExternal(uri) }) { (fileName, table) ->
             if (name.isBlank()) name = fileName.substringBeforeLast('.')
             cols.clear()
-            cols.addAll(ne.compilexcel.engine.Compiler.templateFromTable(table).map { EditCol(name = it.name, type = it.type, listValues = it.listValues.joinToString(", ")) })
+            cols.addAll(ne.compilexcel.engine.Compiler.templateFromTable(table).map { EditCol(name = it.name, type = it.type, listValues = it.listValues.joinToString("\n")) })
             preview = table.headers to table.rows.take(5).map { r -> table.headers.indices.map { table.cell(r, it).display() } }
             mainVm.notify("${table.headers.size} colonne(s) détectée(s) : vérifiez les types puis enregistrez")
         }
@@ -283,7 +286,12 @@ private fun ColumnEditor(index: Int, col: EditCol, count: Int, onChange: (EditCo
             SelectBox("Type de données", ColumnType.entries, col.type, { it.label }, { onChange(col.copy(type = it)) })
             if (col.type == ColumnType.LISTE) {
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(col.listValues, { onChange(col.copy(listValues = it)) }, label = { Text("Valeurs autorisées (séparées par des virgules)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    col.listValues, { onChange(col.copy(listValues = it)) },
+                    label = { Text("Valeurs autorisées, une par ligne") },
+                    supportingText = { Text("Équivalences : « Mathématiques = Maths, Math ». Les variantes sont remplacées par la première forme. Accents, tirets et espaces sont ignorés (HG = H-G).") },
+                    minLines = 3, modifier = Modifier.fillMaxWidth(),
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Checkbox(col.required, { onChange(col.copy(required = it)) }); Text("Obligatoire", style = MaterialTheme.typography.bodyMedium)

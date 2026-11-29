@@ -239,6 +239,7 @@ object TypeConverter {
             ColumnType.MONTANT -> numberOf(raw, true)?.let { Conversion(TypedValue.Number(it)) } ?: bad(raw, "Montant attendu")
             ColumnType.TELEPHONE -> phone(raw)
             ColumnType.MATRICULE -> Conversion(TypedValue.Text(cleanSpaces(raw.display()).uppercase()))
+            ColumnType.MATRICULE_AGENT -> agentId(raw)
             ColumnType.LISTE -> listValue(raw, col)
             ColumnType.BOOLEEN -> bool(raw)
         }
@@ -267,13 +268,63 @@ object TypeConverter {
         return Conversion(TypedValue.Text(out.joinToString(" / ")))
     }
 
+    /** Clé compacte : « H-G », « HG » et « h g » donnent la même clé. */
+    fun compactKey(s: String): String = key(s).replace(" ", "")
+
+    /** Table des équivalences d'une liste : clé compacte → forme retenue. */
+    fun listAliases(values: List<String>): Map<String, String> {
+        val map = LinkedHashMap<String, String>()
+        for (entry in values) {
+            val canon = entry.substringBefore('=').trim()
+            if (canon.isEmpty()) continue
+            map[compactKey(canon)] = canon
+            if ('=' in entry) entry.substringAfter('=').split(',', ';', '/').map { it.trim() }.filter { it.isNotEmpty() }
+                .forEach { map.putIfAbsent(compactKey(it), canon) }
+        }
+        return map
+    }
+
     private fun listValue(raw: RawValue, col: ColumnDef): Conversion {
         val v = cleanSpaces(raw.display())
         if (col.listValues.isEmpty()) return Conversion(TypedValue.Text(v))
-        val k = key(v)
-        col.listValues.firstOrNull { key(it) == k }?.let { return Conversion(TypedValue.Text(it)) }
-        val best = col.listValues.maxByOrNull { Similarity.ratio(key(it), k) }
-        return Conversion(TypedValue.Text(v), AnomalyKind.FORMAT_INCORRECT, "Valeur absente de la liste", best)
+        listAliases(col.listValues)[compactKey(v)]?.let { return Conversion(TypedValue.Text(it)) }
+        val best = col.listCanonical.maxByOrNull { Similarity.ratio(key(it), key(v)) }
+        return Conversion(TypedValue.Text(v), AnomalyKind.FORMAT_INCORRECT, "Valeur absente de la liste (ajoutez-la comme équivalence si elle est correcte)", best)
+    }
+
+    // ---------------------------------------------------------------- Agents de l'État (Niger)
+    /** Permanent : 5 ou 6 chiffres puis une lettre (159822/S, 157548X). */
+    private val PERMANENT = Regex("^(\\d{5,6})\\s*[/-]?\\s*([A-Z])$")
+    /** Contractuel : S suivi de 6 chiffres (S810281). */
+    private val CONTRACTUEL = Regex("^S\\s*-?\\s*(\\d{6})$")
+
+    enum class AgentKind(val label: String) { PERMANENT("Permanent"), CONTRACTUEL("Contractuel") }
+
+    fun agentKind(id: String): AgentKind? {
+        val v = cleanSpaces(id).uppercase()
+        return when {
+            CONTRACTUEL.matches(v) -> AgentKind.CONTRACTUEL
+            PERMANENT.matches(v) -> AgentKind.PERMANENT
+            else -> null
+        }
+    }
+
+    private fun agentId(raw: RawValue): Conversion {
+        val v = cleanSpaces(raw.display()).uppercase()
+        CONTRACTUEL.matchEntire(v)?.let { return Conversion(TypedValue.Text("S" + it.groupValues[1])) }
+        if (PERMANENT.matches(v)) return Conversion(TypedValue.Text(v.replace(" ", "")))
+        val digits = v.filter { it.isDigit() }
+        val suggestion = when {
+            // « 6131389 » : le S d'un code contractuel saisi comme un 6 ?
+            v.length == 7 && v.all { it.isDigit() } && (v[0] == '6' || v[0] == '5') -> "S" + v.substring(1) + " ?"
+            v.startsWith("S") && digits.length != 6 -> "Un code de contractuel a 6 chiffres après le S"
+            digits.length !in 5..6 && v.last().isLetter() -> "Un matricule de permanent a 5 ou 6 chiffres puis une lettre"
+            else -> null
+        }
+        return Conversion(
+            TypedValue.Text(v), AnomalyKind.FORMAT_INCORRECT,
+            "Ni un matricule de permanent (ex. 159822/S) ni un code de contractuel (ex. S810281)", suggestion,
+        )
     }
 
     private val TRUE_WORDS = setOf("oui", "o", "yes", "y", "vrai", "true", "1", "x", "ok")
@@ -297,12 +348,13 @@ object TypeConverter {
         when {
             h.contains("date") || h.startsWith("ne le") || h.contains("naissance") && !h.contains("lieu") -> return ColumnType.DATE
             words.any { it in setOf("tel", "telephone", "phone", "portable", "cellulaire", "contact", "whatsapp") } -> return ColumnType.TELEPHONE
+            (words.contains("mle") || (words.contains("matricule") && words.contains("code"))) && sample.filterNot { it.isBlank() }.take(50).let { s -> s.isNotEmpty() && s.count { agentKind(it.display()) != null } >= s.size * 0.6 } -> return ColumnType.MATRICULE_AGENT
             words.any { it in setOf("matricule", "mle", "id", "identifiant", "code", "ref", "reference", "nin", "num", "numero") } -> return ColumnType.MATRICULE
             words.any { it in setOf("montant", "prix", "cout", "salaire", "somme", "frais", "budget", "total") } && !words.contains("nombre") -> return ColumnType.MONTANT
             words.any { it in setOf("effectif", "nombre", "nb", "nbre", "age", "quantite", "qte", "rang") } -> return ColumnType.ENTIER
             words.any { it in setOf("moyenne", "note", "taux", "pourcentage", "coef", "coefficient") } -> return ColumnType.DECIMAL
             words.any { it in setOf("nom", "noms", "prenom", "prenoms", "etablissement", "ecole", "localite", "village", "commune", "region", "departement", "responsable", "directeur", "lieu", "ville", "quartier") } -> return ColumnType.NOMPROPRE
-            words.any { it in setOf("sexe", "genre", "statut", "classe", "niveau", "categorie", "type") } -> return ColumnType.LISTE
+            words.any { it in setOf("sexe", "genre", "statut", "classe", "niveau", "categorie", "type", "matiere", "discipline", "specialite", "grade", "corps") } -> return ColumnType.LISTE
         }
         val values = sample.filterNot { it.isBlank() }.take(50)
         if (values.isEmpty()) return ColumnType.TEXTE

@@ -232,7 +232,7 @@ object Compiler {
         val sample = t.rows.take(200).map { t.cell(it, i) }
         val type = TypeConverter.guessType(h, sample)
         val listValues = if (type == ColumnType.LISTE)
-            sample.filterNot { it.isBlank() }.map { TypeConverter.cleanSpaces(it.display()) }.distinctBy { TypeConverter.key(it) }.take(30)
+            sample.filterNot { it.isBlank() }.map { TypeConverter.cleanSpaces(it.display()) }.distinctBy { TypeConverter.compactKey(it) }.take(40)
         else emptyList()
         ColumnDef(h, type, listValues = listValues)
     }
