@@ -1,0 +1,109 @@
+package ne.compilexcel.engine
+
+import java.time.LocalDate
+
+/** Types de colonnes disponibles dans un modèle (cahier des charges §6). */
+enum class ColumnType(val label: String) {
+    NOMPROPRE("Nompropre"),
+    DATE("Date (jj/mm/aaaa)"),
+    TEXTE("Texte"),
+    ENTIER("Nombre entier"),
+    DECIMAL("Nombre décimal"),
+    MONTANT("Montant"),
+    TELEPHONE("Téléphone"),
+    MATRICULE("Matricule / Identifiant"),
+    LISTE("Liste déroulante"),
+    BOOLEEN("Booléen (Oui/Non)");
+
+    companion object {
+        fun fromName(name: String): ColumnType = entries.firstOrNull { it.name == name } ?: TEXTE
+    }
+}
+
+/** Définition d'une colonne de modèle. */
+data class ColumnDef(
+    val name: String,
+    val type: ColumnType = ColumnType.TEXTE,
+    val required: Boolean = false,
+    val duplicateKey: Boolean = false,
+    val listValues: List<String> = emptyList(),
+)
+
+/** Valeur brute lue dans un fichier source. */
+sealed interface RawValue {
+    data object Empty : RawValue
+    data class Text(val value: String) : RawValue
+    data class Number(val value: Double) : RawValue
+    data class DateValue(val value: LocalDate) : RawValue
+    data class Bool(val value: Boolean) : RawValue
+
+    fun isBlank(): Boolean = this is Empty || (this is Text && value.isBlank())
+
+    /** Représentation textuelle pour les rapports et la détection des en-têtes. */
+    fun display(): String = when (this) {
+        Empty -> ""
+        is Text -> value
+        is Number -> formatNumber(value)
+        is DateValue -> DateFormats.format(value)
+        is Bool -> if (value) "Oui" else "Non"
+    }
+
+    companion object {
+        fun formatNumber(d: Double): String =
+            if (d == Math.floor(d) && !d.isInfinite() && Math.abs(d) < 1e15) d.toLong().toString()
+            else d.toString()
+    }
+}
+
+/** Ligne d'un fichier source, avec son numéro de ligne d'origine (1 = première ligne Excel). */
+data class SourceRow(val lineNumber: Int, val cells: List<RawValue>)
+
+/** Tableau extrait d'un fichier : en-têtes détectés + lignes de données. */
+data class SourceTable(
+    val sheetName: String,
+    val headerLine: Int,
+    val headers: List<String>,
+    val rows: List<SourceRow>,
+) {
+    fun cell(row: SourceRow, index: Int): RawValue = row.cells.getOrElse(index) { RawValue.Empty }
+}
+
+/** Valeur après conversion selon le type de colonne. */
+sealed interface TypedValue {
+    data object Empty : TypedValue
+    data class Text(val value: String) : TypedValue
+    data class Number(val value: Double) : TypedValue
+    data class DateValue(val value: LocalDate) : TypedValue
+
+    fun display(): String = when (this) {
+        Empty -> ""
+        is Text -> value
+        is Number -> RawValue.formatNumber(value)
+        is DateValue -> DateFormats.format(value)
+    }
+}
+
+/** Catégories d'anomalies (cahier des charges §10). */
+enum class AnomalyKind(val label: String) {
+    DATE_INVALIDE("Date invalide"),
+    DATE_AMBIGUE("Date ambiguë"),
+    OBLIGATOIRE_MANQUANTE("Colonne obligatoire manquante"),
+    VALEUR_VIDE("Valeur vide"),
+    FORMAT_INCORRECT("Format incorrect"),
+    DOUBLON_POTENTIEL("Doublon potentiel"),
+    COLONNE_NON_RECONNUE("Colonne non reconnue"),
+    COLONNE_ABSENTE("Colonne absente"),
+    ERREUR_LECTURE("Erreur de lecture"),
+}
+
+data class Anomaly(
+    val fileName: String,
+    val lineNumber: Int?,
+    val column: String?,
+    val value: String?,
+    val kind: AnomalyKind,
+    val message: String,
+    val suggestion: String? = null,
+)
+
+class ReadException(message: String, cause: Throwable? = null) : Exception(message, cause)

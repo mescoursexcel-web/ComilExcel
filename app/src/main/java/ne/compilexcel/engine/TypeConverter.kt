@@ -1,0 +1,305 @@
+package ne.compilexcel.engine
+
+import java.text.Normalizer
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+
+object DateFormats {
+    private val FR: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    val EXCEL_EPOCH: LocalDate = LocalDate.of(1899, 12, 30)
+    fun format(d: LocalDate): String = d.format(FR)
+    fun fromSerial(serial: Double, date1904: Boolean = false): LocalDate =
+        (if (date1904) LocalDate.of(1904, 1, 1) else EXCEL_EPOCH).plusDays(Math.floor(serial).toLong())
+    fun toSerial(d: LocalDate): Long = ChronoUnit.DAYS.between(EXCEL_EPOCH, d)
+}
+
+/** Ordre jour/mois utilisé pour les dates écrites en texte du type 05/06/2020. */
+enum class DateOrder(val label: String) { DAY_FIRST("jj/mm/aaaa"), MONTH_FIRST("mm/jj/aaaa") }
+
+/** Résultat de l'analyse de l'ordre jour/mois d'une colonne de dates. */
+data class DateOrderDetection(val order: DateOrder, val certain: Boolean, val conflict: Boolean, val ambiguousCount: Int)
+
+data class Conversion(val value: TypedValue, val kind: AnomalyKind? = null, val message: String? = null, val suggestion: String? = null)
+
+object TypeConverter {
+
+    private val SMALL_WORDS = setOf("de", "du", "des", "la", "le", "les", "et", "à", "au", "aux", "en", "sur", "sous", "pour", "par")
+    private val ELISIONS = setOf("d", "l")
+    private val ROMAN = Regex("^(?i)(i{1,3}|iv|v|vi{0,3}|ix|x{1,3})$")
+
+    fun stripAccents(s: String): String =
+        Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
+    /** Clé de comparaison : minuscules, sans accents, espaces uniformes. */
+    fun key(s: String): String =
+        stripAccents(s).lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+
+    fun cleanSpaces(s: String): String = s.replace(' ', ' ').replace(Regex("\\s+"), " ").trim()
+
+    // ---------------------------------------------------------------- Nompropre
+    fun properName(input: String): String {
+        val s = cleanSpaces(input)
+        if (s.isEmpty()) return s
+        val allCaps = s == s.uppercase()
+        val words = s.split(' ')
+        return words.mapIndexed { i, w -> properWord(w, first = i == 0, allCaps = allCaps) }.joinToString(" ")
+    }
+
+    private fun properWord(w: String, first: Boolean, allCaps: Boolean): String {
+        if (w.isEmpty()) return w
+        val letters = w.filter { it.isLetter() }
+        // Sigles (CEG, CES, DREN) et chiffres romains conservés si le reste du texte n'est pas en majuscules
+        if (!allCaps && letters.length in 2..5 && letters == letters.uppercase() && letters.any { it.isLetter() }) return w
+        if (ROMAN.matches(w) && !first && w == w.uppercase()) return w
+        val lower = w.lowercase()
+        if (!first && lower in SMALL_WORDS) return lower
+        // Segments séparés par trait d'union ou apostrophe
+        val sb = StringBuilder()
+        var start = true
+        var segment = StringBuilder()
+        fun flushSegment(sep: Char?) {
+            val seg = segment.toString()
+            if (seg.isNotEmpty()) {
+                val elision = sep != null && (sep == '\'' || sep == '’') && seg.lowercase() in ELISIONS && !(first && sb.isEmpty())
+                sb.append(if (elision) seg.lowercase() else seg.lowercase().replaceFirstChar { it.titlecase() })
+            }
+            if (sep != null) sb.append(sep)
+            segment = StringBuilder()
+            start = true
+        }
+        for (c in w) {
+            if (c == '-' || c == '\'' || c == '’') flushSegment(c) else { segment.append(c); start = false }
+        }
+        flushSegment(null)
+        return sb.toString()
+    }
+
+    // ---------------------------------------------------------------- Dates
+    private val MONTHS = mapOf(
+        "janvier" to 1, "janv" to 1, "jan" to 1, "fevrier" to 2, "fevr" to 2, "fev" to 2, "mars" to 3, "mar" to 3,
+        "avril" to 4, "avr" to 4, "mai" to 5, "juin" to 6, "juillet" to 7, "juil" to 7, "aout" to 8,
+        "septembre" to 9, "sept" to 9, "sep" to 9, "octobre" to 10, "oct" to 10, "novembre" to 11, "nov" to 11,
+        "decembre" to 12, "dec" to 12,
+        "january" to 1, "february" to 2, "march" to 3, "april" to 4, "may" to 5, "june" to 6, "july" to 7,
+        "august" to 8, "aug" to 8, "september" to 9, "october" to 10, "november" to 11, "december" to 12,
+    )
+    private val ISO = Regex("^(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})$")
+    private val DMY = Regex("^(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{2}|\\d{4})$")
+    private val TEXT_MONTH = Regex("^(\\d{1,2})(?:er)?\\s+([a-z]+)\\.?\\s+(\\d{4})$")
+    private val COMPACT = Regex("^\\d{8}$")
+
+    private fun cleanDateText(t: String): String =
+        cleanSpaces(t).replace(Regex("[T ]\\d{1,2}:\\d{2}(:\\d{2})?(\\.\\d+)?$"), "").trim()
+
+    /** Deux nombres « a/b/aaaa » où les deux sont ≤ 12 : impossible de savoir sans contexte. */
+    fun dmyParts(t: String): Triple<Int, Int, Int>? {
+        val m = DMY.matchEntire(cleanDateText(t)) ?: return null
+        return Triple(m.groupValues[1].toInt(), m.groupValues[2].toInt(), expandYear(m.groupValues[3]))
+    }
+
+    private fun expandYear(y: String): Int {
+        if (y.length == 4) return y.toInt()
+        val yy = y.toInt()
+        val pivot = (LocalDate.now().year % 100) + 5
+        return if (yy > pivot) 1900 + yy else 2000 + yy
+    }
+
+    /** Analyse une colonne de valeurs pour déterminer l'ordre jour/mois. */
+    fun detectDateOrder(values: List<RawValue>): DateOrderDetection {
+        var dayFirstEvidence = 0
+        var monthFirstEvidence = 0
+        var ambiguous = 0
+        for (v in values) {
+            if (v !is RawValue.Text) continue
+            val p = dmyParts(v.value) ?: continue
+            when {
+                p.first > 12 && p.second <= 12 -> dayFirstEvidence++
+                p.second > 12 && p.first <= 12 -> monthFirstEvidence++
+                p.first <= 12 && p.second <= 12 && p.first != p.second -> ambiguous++
+            }
+        }
+        return when {
+            dayFirstEvidence > 0 && monthFirstEvidence > 0 -> DateOrderDetection(DateOrder.DAY_FIRST, false, true, ambiguous)
+            monthFirstEvidence > 0 -> DateOrderDetection(DateOrder.MONTH_FIRST, true, false, ambiguous)
+            dayFirstEvidence > 0 -> DateOrderDetection(DateOrder.DAY_FIRST, true, false, ambiguous)
+            else -> DateOrderDetection(DateOrder.DAY_FIRST, ambiguous == 0, false, ambiguous)
+        }
+    }
+
+    private fun safeDate(y: Int, m: Int, d: Int): LocalDate? =
+        if (y !in 1900..2100) null else runCatching { LocalDate.of(y, m, d) }.getOrNull()
+
+    fun parseDate(raw: RawValue, order: DateOrder = DateOrder.DAY_FIRST, conflict: Boolean = false): Conversion {
+        when (raw) {
+            RawValue.Empty -> return Conversion(TypedValue.Empty)
+            is RawValue.DateValue -> return Conversion(TypedValue.DateValue(raw.value))
+            is RawValue.Number -> {
+                val n = raw.value
+                if (n >= 1 && n < 73051) return Conversion(TypedValue.DateValue(DateFormats.fromSerial(n)))
+                return invalidDate(raw.display())
+            }
+            is RawValue.Bool -> return invalidDate(raw.display())
+            is RawValue.Text -> {}
+        }
+        val original = raw.value
+        val t = cleanDateText(original)
+        if (t.isEmpty()) return Conversion(TypedValue.Empty)
+        ISO.matchEntire(t)?.let { m ->
+            val d = safeDate(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
+            return if (d != null) Conversion(TypedValue.DateValue(d)) else invalidDate(original)
+        }
+        dmyParts(t)?.let { (a, b, y) ->
+            val ambiguous = a <= 12 && b <= 12 && a != b
+            val (day, month) = if (order == DateOrder.MONTH_FIRST) b to a else a to b
+            val d = safeDate(y, month, day)
+                ?: return invalidDate(original, safeDate(y, day, month)?.let { "Inverser jour et mois : ${DateFormats.format(it)}" })
+            if (ambiguous && conflict) {
+                val alt = safeDate(y, day, month)
+                return Conversion(
+                    TypedValue.DateValue(d), AnomalyKind.DATE_AMBIGUE,
+                    "Ordre jour/mois incertain dans ce fichier",
+                    alt?.let { "${DateFormats.format(d)} ou ${DateFormats.format(it)} ?" },
+                )
+            }
+            return Conversion(TypedValue.DateValue(d))
+        }
+        TEXT_MONTH.matchEntire(stripAccents(t).lowercase())?.let { m ->
+            val month = MONTHS[m.groupValues[2]] ?: return invalidDate(original)
+            val d = safeDate(m.groupValues[3].toInt(), month, m.groupValues[1].toInt())
+            return if (d != null) Conversion(TypedValue.DateValue(d)) else invalidDate(original)
+        }
+        if (COMPACT.matches(t)) {
+            val dmy = safeDate(t.substring(4).toInt(), t.substring(2, 4).toInt(), t.substring(0, 2).toInt())
+            val ymd = safeDate(t.substring(0, 4).toInt(), t.substring(4, 6).toInt(), t.substring(6).toInt())
+            if (dmy != null && ymd == null) return Conversion(TypedValue.DateValue(dmy))
+            if (ymd != null && dmy == null) return Conversion(TypedValue.DateValue(ymd))
+            if (dmy != null && ymd != null) return Conversion(
+                TypedValue.DateValue(dmy), AnomalyKind.DATE_AMBIGUE, "Date compacte ambiguë",
+                "${DateFormats.format(dmy)} ou ${DateFormats.format(ymd)} ?",
+            )
+        }
+        return invalidDate(original)
+    }
+
+    private fun invalidDate(v: String, suggestion: String? = null) =
+        Conversion(TypedValue.Text(v), AnomalyKind.DATE_INVALIDE, "Date non reconnue ou impossible", suggestion)
+
+    // ---------------------------------------------------------------- Nombres
+    private val CURRENCY = Regex("(?i)(fcfa|f\\s?cfa|cfa|xof|francs?|f|€|eur|\\$|usd)\\.?")
+
+    fun parseNumber(text: String): Double? {
+        var t = text.replace(' ', ' ').replace(' ', ' ').trim()
+        if (t.isEmpty()) return null
+        t = t.replace(" ", "")
+        val lastComma = t.lastIndexOf(',')
+        val lastDot = t.lastIndexOf('.')
+        t = when {
+            lastComma >= 0 && lastDot >= 0 ->
+                if (lastComma > lastDot) t.replace(".", "").replace(',', '.') else t.replace(",", "")
+            lastComma >= 0 -> if (Regex("^-?\\d{1,3}(,\\d{3}){2,}$").matches(t)) t.replace(",", "") else t.replace(',', '.')
+            lastDot >= 0 && Regex("^-?\\d{1,3}(\\.\\d{3}){2,}$").matches(t) -> t.replace(".", "")
+            else -> t
+        }
+        if (!Regex("^[-+]?\\d+(\\.\\d+)?$").matches(t)) return null
+        return t.toDoubleOrNull()
+    }
+
+    private fun numberOf(raw: RawValue, stripCurrency: Boolean): Double? = when (raw) {
+        is RawValue.Number -> raw.value
+        is RawValue.Text -> parseNumber(if (stripCurrency) raw.value.replace(CURRENCY, "") else raw.value)
+        is RawValue.Bool -> if (raw.value) 1.0 else 0.0
+        else -> null
+    }
+
+    // ---------------------------------------------------------------- Conversion générale
+    fun convert(raw: RawValue, col: ColumnDef, order: DateOrder = DateOrder.DAY_FIRST, conflict: Boolean = false): Conversion {
+        if (raw.isBlank()) return Conversion(TypedValue.Empty)
+        return when (col.type) {
+            ColumnType.TEXTE -> Conversion(TypedValue.Text(cleanSpaces(raw.display())))
+            ColumnType.NOMPROPRE -> Conversion(TypedValue.Text(properName(raw.display())))
+            ColumnType.DATE -> parseDate(raw, order, conflict)
+            ColumnType.ENTIER -> {
+                val n = numberOf(raw, false)
+                when {
+                    n == null -> bad(raw, "Nombre entier attendu")
+                    n != Math.floor(n) -> Conversion(TypedValue.Number(n), AnomalyKind.FORMAT_INCORRECT, "Nombre décimal dans une colonne d'entiers", Math.round(n).toString())
+                    else -> Conversion(TypedValue.Number(n))
+                }
+            }
+            ColumnType.DECIMAL -> numberOf(raw, false)?.let { Conversion(TypedValue.Number(it)) } ?: bad(raw, "Nombre attendu")
+            ColumnType.MONTANT -> numberOf(raw, true)?.let { Conversion(TypedValue.Number(it)) } ?: bad(raw, "Montant attendu")
+            ColumnType.TELEPHONE -> phone(raw)
+            ColumnType.MATRICULE -> Conversion(TypedValue.Text(cleanSpaces(raw.display())))
+            ColumnType.LISTE -> listValue(raw, col)
+            ColumnType.BOOLEEN -> bool(raw)
+        }
+    }
+
+    private fun bad(raw: RawValue, msg: String) =
+        Conversion(TypedValue.Text(raw.display()), AnomalyKind.FORMAT_INCORRECT, msg)
+
+    private fun phone(raw: RawValue): Conversion {
+        val s = raw.display().trim()
+        val plus = s.startsWith("+") || s.startsWith("00")
+        val digits = s.filter { it.isDigit() }
+        val other = s.filterNot { it.isDigit() || it in " +-./() " }
+        if (other.isNotEmpty() || digits.length !in 6..15)
+            return Conversion(TypedValue.Text(s), AnomalyKind.FORMAT_INCORRECT, "Numéro de téléphone invalide")
+        val normalized = when {
+            s.startsWith("+") -> "+$digits"
+            s.startsWith("00") && plus -> "+" + digits.removePrefix("00")
+            else -> digits
+        }
+        return Conversion(TypedValue.Text(normalized))
+    }
+
+    private fun listValue(raw: RawValue, col: ColumnDef): Conversion {
+        val v = cleanSpaces(raw.display())
+        if (col.listValues.isEmpty()) return Conversion(TypedValue.Text(v))
+        val k = key(v)
+        col.listValues.firstOrNull { key(it) == k }?.let { return Conversion(TypedValue.Text(it)) }
+        val best = col.listValues.maxByOrNull { Similarity.ratio(key(it), k) }
+        return Conversion(TypedValue.Text(v), AnomalyKind.FORMAT_INCORRECT, "Valeur absente de la liste", best)
+    }
+
+    private val TRUE_WORDS = setOf("oui", "o", "yes", "y", "vrai", "true", "1", "x", "ok")
+    private val FALSE_WORDS = setOf("non", "n", "no", "faux", "false", "0")
+
+    private fun bool(raw: RawValue): Conversion {
+        if (raw is RawValue.Bool) return Conversion(TypedValue.Text(if (raw.value) "Oui" else "Non"))
+        val k = key(raw.display())
+        return when (k) {
+            in TRUE_WORDS -> Conversion(TypedValue.Text("Oui"))
+            in FALSE_WORDS -> Conversion(TypedValue.Text("Non"))
+            else -> Conversion(TypedValue.Text(raw.display()), AnomalyKind.FORMAT_INCORRECT, "Oui ou Non attendu")
+        }
+    }
+
+    // ---------------------------------------------------------------- Proposition de type
+    /** Propose un type à partir du nom de colonne et d'un échantillon de valeurs. */
+    fun guessType(header: String, sample: List<RawValue>): ColumnType {
+        val h = key(header)
+        val words = h.split(' ').toSet()
+        when {
+            h.contains("date") || h.startsWith("ne le") || h.contains("naissance") && !h.contains("lieu") -> return ColumnType.DATE
+            words.any { it in setOf("tel", "telephone", "phone", "portable", "cellulaire", "contact", "whatsapp") } -> return ColumnType.TELEPHONE
+            words.any { it in setOf("matricule", "mle", "id", "identifiant", "code", "ref", "reference", "nin", "num", "numero") } -> return ColumnType.MATRICULE
+            words.any { it in setOf("montant", "prix", "cout", "salaire", "somme", "frais", "budget", "total") } && !words.contains("nombre") -> return ColumnType.MONTANT
+            words.any { it in setOf("effectif", "nombre", "nb", "nbre", "age", "quantite", "qte", "rang") } -> return ColumnType.ENTIER
+            words.any { it in setOf("moyenne", "note", "taux", "pourcentage", "coef", "coefficient") } -> return ColumnType.DECIMAL
+            words.any { it in setOf("nom", "noms", "prenom", "prenoms", "etablissement", "ecole", "localite", "village", "commune", "region", "departement", "responsable", "directeur", "lieu", "ville", "quartier") } -> return ColumnType.NOMPROPRE
+            words.any { it in setOf("sexe", "genre", "statut", "classe", "niveau", "categorie", "type") } -> return ColumnType.LISTE
+        }
+        val values = sample.filterNot { it.isBlank() }.take(50)
+        if (values.isEmpty()) return ColumnType.TEXTE
+        if (values.all { it is RawValue.DateValue }) return ColumnType.DATE
+        if (values.all { it is RawValue.Bool || key(it.display()) in TRUE_WORDS + FALSE_WORDS && it !is RawValue.Number }) return ColumnType.BOOLEEN
+        val texts = values.map { it.display() }
+        if (texts.all { it.startsWith("0") && it.length > 1 && it.all(Char::isDigit) }) return ColumnType.MATRICULE
+        if (values.all { it is RawValue.Text && parseDate(it).kind == null }) return ColumnType.DATE
+        if (values.all { (it is RawValue.Number && it.value == Math.floor(it.value)) || (it is RawValue.Text && parseNumber(it.value)?.let { n -> n == Math.floor(n) } == true) }) return ColumnType.ENTIER
+        if (values.all { it is RawValue.Number || (it is RawValue.Text && parseNumber(it.value) != null) }) return ColumnType.DECIMAL
+        return ColumnType.TEXTE
+    }
+}

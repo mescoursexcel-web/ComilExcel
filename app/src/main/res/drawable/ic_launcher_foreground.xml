@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Trois feuilles empilées qui se rejoignent en une seule -->
+    <path android:fillColor="#9FE0C9" android:pathData="M30,30h30a4,4 0 0 1 4,4v14h-38v-14a4,4 0 0 1 4,-4z"/>
+    <path android:fillColor="#CFF1E4" android:pathData="M34,40h34a4,4 0 0 1 4,4v14h-42v-14a4,4 0 0 1 4,-4z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M38,50h36a4,4 0 0 1 4,4v24a4,4 0 0 1 -4,4h-36a4,4 0 0 1 -4,-4v-24a4,4 0 0 1 4,-4z"/>
+    <path android:fillColor="#0B5D4B" android:pathData="M40,58h34v3h-34zM40,65h34v3h-34zM40,72h34v3h-34zM51,55h3v24h-3z"/>
+</vector>

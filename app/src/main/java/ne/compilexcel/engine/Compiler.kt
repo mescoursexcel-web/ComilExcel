@@ -1,0 +1,214 @@
+package ne.compilexcel.engine
+
+import java.io.File
+
+/** Fichier source prêt à compiler. */
+data class SourceInput(val fileId: Long, val fileName: String, val table: SourceTable)
+
+/** Analyse d'un fichier par rapport au modèle, présentée à l'écran de contrôle. */
+data class FileAnalysis(
+    val input: SourceInput,
+    val match: MatchResult,
+    /** Pour chaque colonne Date du modèle (index modèle) : ordre jour/mois détecté. */
+    val dateDetections: Map<Int, DateOrderDetection>,
+) {
+    val rowCount get() = input.table.rows.size
+    val extraHeaders get() = match.extraSourceColumns.map { input.table.headers[it] }
+}
+
+/** Ce que l'utilisateur a validé pour un fichier. */
+data class FilePlan(
+    val input: SourceInput,
+    /** index colonne modèle → index colonne fichier (null = absente). */
+    val mapping: Map<Int, Int?>,
+    val dateOrders: Map<Int, DateOrder> = emptyMap(),
+    /** Colonnes de dates où l'ordre reste incertain : les dates ambiguës seront signalées. */
+    val uncertainDates: Set<Int> = emptySet(),
+    val ignoredExtras: List<String> = emptyList(),
+)
+
+/** Correction saisie par l'utilisateur pour une cellule (fichier, ligne, colonne du modèle). */
+data class CellRef(val fileId: Long, val lineNumber: Int, val templateIndex: Int)
+
+data class CompiledRow(val values: List<TypedValue>, val fileId: Long, val fileName: String, val lineNumber: Int)
+
+data class DuplicateGroup(val key: String, val rowIndices: List<Int>)
+
+data class CompilationOutput(
+    val columns: List<ColumnDef>,
+    val rows: List<CompiledRow>,
+    val anomalies: List<Anomaly>,
+    val duplicates: List<DuplicateGroup>,
+    val emptyRowsRemoved: Int,
+) {
+    val duplicateCount get() = duplicates.sumOf { it.rowIndices.size - 1 }
+    fun toSheet(name: String = "Compilation") = SheetSpec(name, columns, rows.map { it.values })
+}
+
+object Compiler {
+
+    /** Lit un fichier (.xlsx, .xls, .csv) et retourne son tableau principal. */
+    fun readTable(file: File, displayName: String = file.name, xlsReader: SpreadsheetReader? = null): SourceTable {
+        val ext = displayName.substringAfterLast('.', "").lowercase()
+        val sheets = when (ext) {
+            "xlsx", "xlsm" -> XlsxReader.read(file)
+            "csv", "txt" -> CsvReader.read(file)
+            "xls" -> (xlsReader ?: throw ReadException("Lecture .xls indisponible")).read(file)
+            else -> throw ReadException("Format non pris en charge : .$ext")
+        }
+        return TableExtractor.firstTable(sheets) ?: throw ReadException("Aucun tableau trouvé dans le fichier")
+    }
+
+    fun analyse(template: List<ColumnDef>, input: SourceInput, memory: Map<String, String>): FileAnalysis {
+        val match = ColumnMatcher.match(template, input.table.headers, memory)
+        val dates = HashMap<Int, DateOrderDetection>()
+        for (m in match.matches) {
+            if (template[m.templateIndex].type != ColumnType.DATE || m.sourceIndex == null) continue
+            val values = input.table.rows.map { input.table.cell(it, m.sourceIndex) }
+            dates[m.templateIndex] = TypeConverter.detectDateOrder(values)
+        }
+        return FileAnalysis(input, match, dates)
+    }
+
+    /** Plan par défaut issu de l'analyse (les correspondances probables doivent être confirmées dans l'interface). */
+    fun defaultPlan(a: FileAnalysis): FilePlan = FilePlan(
+        input = a.input,
+        mapping = a.match.matches.associate { it.templateIndex to it.sourceIndex },
+        dateOrders = a.dateDetections.mapValues { it.value.order },
+        uncertainDates = a.dateDetections.filter { it.value.conflict }.keys,
+        ignoredExtras = a.extraHeaders,
+    )
+
+    fun compile(
+        template: List<ColumnDef>,
+        plans: List<FilePlan>,
+        corrections: Map<CellRef, String> = emptyMap(),
+        duplicateKeys: List<Int> = template.indices.filter { template[it].duplicateKey },
+        progress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): CompilationOutput {
+        val rows = ArrayList<CompiledRow>()
+        val anomalies = ArrayList<Anomaly>()
+        var emptyRemoved = 0
+        val total = plans.sumOf { it.input.table.rows.size }.coerceAtLeast(1)
+        var done = 0
+
+        for (plan in plans) {
+            val t = plan.input.table
+            val fname = plan.input.fileName
+            for ((ti, col) in template.withIndex()) {
+                if (plan.mapping[ti] == null) anomalies += Anomaly(
+                    fname, null, col.name, null,
+                    if (col.required) AnomalyKind.OBLIGATOIRE_MANQUANTE else AnomalyKind.COLONNE_ABSENTE,
+                    if (col.required) "Colonne obligatoire absente du fichier : cellules laissées vides"
+                    else "Colonne absente du fichier : cellules laissées vides",
+                )
+            }
+            for (extra in plan.ignoredExtras) anomalies += Anomaly(
+                fname, t.headerLine, extra, null, AnomalyKind.COLONNE_NON_RECONNUE, "Colonne du fichier ignorée (absente du modèle)",
+            )
+            for (row in t.rows) {
+                done++
+                if (done % 500 == 0) progress(done, total)
+                if (row.cells.all { it.isBlank() }) { emptyRemoved++; continue }
+                val values = ArrayList<TypedValue>(template.size)
+                val rowAnomalies = ArrayList<Anomaly>()
+                var anyValue = false
+                for ((ti, col) in template.withIndex()) {
+                    val si = plan.mapping[ti]
+                    val override = corrections[CellRef(plan.input.fileId, row.lineNumber, ti)]
+                    val raw = when {
+                        override != null -> if (override.isBlank()) RawValue.Empty else RawValue.Text(override)
+                        si == null -> RawValue.Empty
+                        else -> t.cell(row, si)
+                    }
+                    val conv = TypeConverter.convert(raw, col, plan.dateOrders[ti] ?: DateOrder.DAY_FIRST, ti in plan.uncertainDates)
+                    values += conv.value
+                    if (conv.value != TypedValue.Empty) anyValue = true
+                    if (conv.kind != null) rowAnomalies += Anomaly(fname, row.lineNumber, col.name, raw.display(), conv.kind, conv.message ?: conv.kind.label, conv.suggestion)
+                    else if (col.required && conv.value == TypedValue.Empty && si != null)
+                        rowAnomalies += Anomaly(fname, row.lineNumber, col.name, "", AnomalyKind.VALEUR_VIDE, "Valeur obligatoire manquante")
+                }
+                // Ligne dont seules des colonnes hors modèle sont remplies : on la compte comme vide
+                if (!anyValue) { emptyRemoved++; continue }
+                anomalies += rowAnomalies
+                rows += CompiledRow(values, plan.input.fileId, fname, row.lineNumber)
+            }
+        }
+        progress(total, total)
+        val dups = findDuplicates(rows, duplicateKeys)
+        for (g in dups) {
+            val first = rows[g.rowIndices.first()]
+            for (idx in g.rowIndices.drop(1)) {
+                val r = rows[idx]
+                anomalies += Anomaly(
+                    r.fileName, r.lineNumber, duplicateKeys.joinToString(" + ") { template[it].name }, g.key.replace('\u0001', ' '),
+                    AnomalyKind.DOUBLON_POTENTIEL,
+                    "Doublon potentiel de la ligne ${first.lineNumber} (${first.fileName})",
+                    "Supprimer cette ligne après vérification",
+                )
+            }
+        }
+        return CompilationOutput(template, rows, anomalies, dups, emptyRemoved)
+    }
+
+    fun duplicateKey(values: List<TypedValue>, keys: List<Int>): String? {
+        val parts = keys.map { values.getOrElse(it) { TypedValue.Empty }.display().let(TypeConverter::key) }
+        return if (parts.all { it.isEmpty() }) null else parts.joinToString("\u0001")
+    }
+
+    fun findDuplicates(rows: List<CompiledRow>, keys: List<Int>): List<DuplicateGroup> {
+        if (keys.isEmpty()) return emptyList()
+        val groups = LinkedHashMap<String, MutableList<Int>>()
+        rows.forEachIndexed { i, r -> duplicateKey(r.values, keys)?.let { groups.getOrPut(it) { ArrayList() } += i } }
+        return groups.filter { it.value.size > 1 }.map { DuplicateGroup(it.key, it.value) }
+    }
+
+    /** Retire les lignes validées par l'utilisateur (doublons confirmés) et recalcule les doublons. */
+    fun removeRows(out: CompilationOutput, removed: Set<Int>, duplicateKeys: List<Int>): CompilationOutput {
+        val removedRefs = removed.map { out.rows[it] }.map { it.fileName to it.lineNumber }.toSet()
+        val rows = out.rows.filterIndexed { i, _ -> i !in removed }
+        val anomalies = out.anomalies.filterNot {
+            it.kind == AnomalyKind.DOUBLON_POTENTIEL || (it.lineNumber != null && (it.fileName to it.lineNumber) in removedRefs)
+        }.toMutableList()
+        val dups = findDuplicates(rows, duplicateKeys)
+        for (g in dups) {
+            val first = rows[g.rowIndices.first()]
+            for (idx in g.rowIndices.drop(1)) {
+                val r = rows[idx]
+                anomalies += Anomaly(r.fileName, r.lineNumber, duplicateKeys.joinToString(" + ") { out.columns[it].name }, g.key.replace('\u0001', ' '),
+                    AnomalyKind.DOUBLON_POTENTIEL, "Doublon potentiel de la ligne ${first.lineNumber} (${first.fileName})", "Supprimer cette ligne après vérification")
+            }
+        }
+        return out.copy(rows = rows, anomalies = anomalies, duplicates = dups)
+    }
+
+    /** Feuille du rapport d'anomalies (fichier distinct du fichier compilé). */
+    fun anomalySheet(anomalies: List<Anomaly>): SheetSpec {
+        val cols = listOf(
+            ColumnDef("Fichier source"), ColumnDef("N° de ligne", ColumnType.ENTIER), ColumnDef("Colonne"),
+            ColumnDef("Valeur"), ColumnDef("Nature de l'anomalie"), ColumnDef("Détail"), ColumnDef("Proposition de correction"),
+        )
+        val rows = anomalies.map { a ->
+            listOf(
+                TypedValue.Text(a.fileName),
+                a.lineNumber?.let { TypedValue.Number(it.toDouble()) } ?: TypedValue.Empty,
+                a.column?.let { TypedValue.Text(it) } ?: TypedValue.Empty,
+                a.value?.takeIf { it.isNotEmpty() }?.let { TypedValue.Text(it) } ?: TypedValue.Empty,
+                TypedValue.Text(a.kind.label),
+                TypedValue.Text(a.message),
+                a.suggestion?.let { TypedValue.Text(it) } ?: TypedValue.Empty,
+            )
+        }
+        return SheetSpec("Anomalies", cols, rows)
+    }
+
+    /** Construit un modèle à partir des en-têtes d'un fichier Excel existant (le fichier n'est pas modifié). */
+    fun templateFromTable(t: SourceTable): List<ColumnDef> = t.headers.mapIndexed { i, h ->
+        val sample = t.rows.take(200).map { t.cell(it, i) }
+        val type = TypeConverter.guessType(h, sample)
+        val listValues = if (type == ColumnType.LISTE)
+            sample.filterNot { it.isBlank() }.map { TypeConverter.cleanSpaces(it.display()) }.distinctBy { TypeConverter.key(it) }.take(30)
+        else emptyList()
+        ColumnDef(h, type, listValues = listValues)
+    }
+}
