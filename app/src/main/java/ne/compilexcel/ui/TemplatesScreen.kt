@@ -26,6 +26,8 @@ import ne.compilexcel.data.MappingEntity
 import ne.compilexcel.data.TemplateEntity
 import ne.compilexcel.engine.ColumnDef
 import ne.compilexcel.engine.ColumnType
+import ne.compilexcel.engine.AutoFill
+import ne.compilexcel.data.Repository
 import ne.compilexcel.engine.TypeConverter
 import ne.compilexcel.repo
 import java.util.UUID
@@ -116,14 +118,27 @@ private data class EditCol(
     val required: Boolean = false,
     val duplicateKey: Boolean = false,
     val listValues: String = "",
+    val auto: AutoFill = AutoFill.AUCUN,
+    val autoFrom: String? = null,
+    val useEstablishments: Boolean = false,
 ) {
     fun toDef() = ColumnDef(
         name.trim(), type, required, duplicateKey,
-        if (type != ColumnType.LISTE) emptyList()
+        if (type != ColumnType.LISTE || useEstablishments) emptyList()
         // Une valeur par ligne ; « Mathématiques = Maths, Math » déclare des équivalences.
         else if ('\n' in listValues || '=' in listValues) listValues.split('\n', ';').map { it.trim() }.filter { it.isNotEmpty() }
         else listValues.split(',').map { it.trim() }.filter { it.isNotEmpty() },
+        auto = auto, autoFrom = if (auto.needsSource) autoFrom else null,
+        listRef = if (type == ColumnType.LISTE && useEstablishments) Repository.REF_ETABLISSEMENTS else null,
     )
+
+    companion object {
+        fun of(c: ColumnDef, keepOriginal: Boolean) = EditCol(
+            original = if (keepOriginal) c.name else null, name = c.name, type = c.type, required = c.required, duplicateKey = c.duplicateKey,
+            listValues = c.listValues.joinToString("\n"), auto = c.auto, autoFrom = c.autoFrom,
+            useEstablishments = c.listRef == Repository.REF_ETABLISSEMENTS,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -145,12 +160,12 @@ fun TemplateEditorScreen(mainVm: MainViewModel, nav: NavHostController, id: Long
         if (id > 0) {
             repo.template(id)?.let { t ->
                 name = t.name
-                cols.addAll(t.columns.map { EditCol(original = it.name, name = it.name, type = it.type, required = it.required, duplicateKey = it.duplicateKey, listValues = it.listValues.joinToString("\n")) })
+                cols.addAll(t.columns.map { EditCol.of(it, keepOriginal = true) })
             }
         } else {
             mainVm.templateDraft?.let { (n, c) ->
                 name = n
-                cols.addAll(c.map { EditCol(name = it.name, type = it.type, listValues = it.listValues.joinToString("\n")) })
+                cols.addAll(c.map { EditCol.of(it, keepOriginal = false) })
                 preview = mainVm.templateDraftPreview
                 mainVm.templateDraft = null
                 mainVm.templateDraftPreview = null
@@ -165,7 +180,7 @@ fun TemplateEditorScreen(mainVm: MainViewModel, nav: NavHostController, id: Long
         if (uri != null) mainVm.run("Lecture de la structure du fichier…", { repo.readExternal(uri) }) { (fileName, table) ->
             if (name.isBlank()) name = fileName.substringBeforeLast('.')
             cols.clear()
-            cols.addAll(ne.compilexcel.engine.Compiler.templateFromTable(table).map { EditCol(name = it.name, type = it.type, listValues = it.listValues.joinToString("\n")) })
+            cols.addAll(ne.compilexcel.engine.Compiler.templateFromTable(table).map { EditCol.of(it, keepOriginal = false) })
             preview = table.headers to table.rows.take(5).map { r -> table.headers.indices.map { table.cell(r, it).display() } }
             mainVm.notify("${table.headers.size} colonne(s) détectée(s) : vérifiez les types puis enregistrez")
         }
@@ -177,7 +192,8 @@ fun TemplateEditorScreen(mainVm: MainViewModel, nav: NavHostController, id: Long
         if (cols.any { it.name.isBlank() }) return "Toutes les colonnes doivent avoir un nom"
         val dup = cols.groupBy { TypeConverter.key(it.name) }.filter { it.value.size > 1 }.keys.firstOrNull()
         if (dup != null) return "Deux colonnes portent le même nom : « $dup »"
-        if (cols.any { it.type == ColumnType.LISTE && it.toDef().listValues.isEmpty() }) return "Indiquez les valeurs des listes déroulantes"
+        if (cols.any { it.type == ColumnType.LISTE && !it.useEstablishments && it.toDef().listValues.isEmpty() }) return "Indiquez les valeurs des listes déroulantes"
+        if (cols.any { it.auto.needsSource && cols.none { o -> o.key != it.key && o.name == it.autoFrom } }) return "Choisissez la colonne servant au remplissage automatique"
         return null
     }
 
@@ -231,7 +247,7 @@ fun TemplateEditorScreen(mainVm: MainViewModel, nav: NavHostController, id: Long
             item { Text("Colonnes (${cols.size})", style = MaterialTheme.typography.titleMedium) }
             itemsIndexed(cols, key = { _, c -> c.key }) { i, c ->
                 ColumnEditor(
-                    index = i, col = c, count = cols.size,
+                    index = i, col = c, count = cols.size, others = cols.filter { it.key != c.key }.map { it.name }.filter { it.isNotBlank() },
                     onChange = { cols[i] = it },
                     onMove = { delta -> val j = i + delta; if (j in cols.indices) { val tmp = cols[j]; cols[j] = cols[i]; cols[i] = tmp } },
                     onRemove = { confirmRemove = c },
@@ -275,7 +291,7 @@ fun TemplateEditorScreen(mainVm: MainViewModel, nav: NavHostController, id: Long
 }
 
 @Composable
-private fun ColumnEditor(index: Int, col: EditCol, count: Int, onChange: (EditCol) -> Unit, onMove: (Int) -> Unit, onRemove: () -> Unit) {
+private fun ColumnEditor(index: Int, col: EditCol, count: Int, others: List<String>, onChange: (EditCol) -> Unit, onMove: (Int) -> Unit, onRemove: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -284,13 +300,26 @@ private fun ColumnEditor(index: Int, col: EditCol, count: Int, onChange: (EditCo
             }
             Spacer(Modifier.height(8.dp))
             SelectBox("Type de données", ColumnType.entries, col.type, { it.label }, { onChange(col.copy(type = it)) })
-            if (col.type == ColumnType.LISTE) {
+            if (col.type == ColumnType.LISTE) Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(col.useEstablishments, { onChange(col.copy(useEstablishments = it)) })
+                Text("Utiliser la liste des établissements (avec leurs abréviations)", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (col.type == ColumnType.LISTE && !col.useEstablishments) {
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     col.listValues, { onChange(col.copy(listValues = it)) },
                     label = { Text("Valeurs autorisées, une par ligne") },
                     supportingText = { Text("Équivalences : « Mathématiques = Maths, Math ». Les variantes sont remplacées par la première forme. Accents, tirets et espaces sont ignorés (HG = H-G).") },
                     minLines = 3, modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            SelectBox("Remplissage automatique (si la cellule est vide)", AutoFill.entries, col.auto, { it.label }, { onChange(col.copy(auto = it, autoFrom = col.autoFrom ?: others.firstOrNull())) })
+            if (col.auto.needsSource) {
+                Spacer(Modifier.height(6.dp))
+                SelectBox(
+                    if (col.auto == AutoFill.STATUT_AGENT) "Colonne du matricule" else "Colonne du nom (avec Mme, M.…)",
+                    others, col.autoFrom?.takeIf { it in others }, { it }, { onChange(col.copy(autoFrom = it)) },
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {

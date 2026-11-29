@@ -5,6 +5,7 @@ import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 import ne.compilexcel.engine.ColumnDef
 import ne.compilexcel.engine.ColumnType
+import ne.compilexcel.engine.AutoFill
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -88,7 +89,46 @@ data class CompilationEntity(
     val dataPath: String,
     /** Fichier .xlsx interne contenant le rapport d'anomalies. */
     val anomaliesPath: String,
+    /** Identifiant commun à toutes les versions d'une même compilation (id de la version 1). */
+    val groupId: Long = 0,
+    /** Ce qui a produit cette version : « Compilation initiale », « Ajout de 2 fichier(s) »… */
+    val label: String = "",
 )
+
+/** Historique des opérations. */
+@Entity(tableName = "history")
+data class HistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val at: Long,
+    val action: String,
+    val detail: String,
+)
+
+/** Référentiel des établissements, avec leurs abréviations (« CES Diori Hamani » = « CES DH »). */
+@Entity(tableName = "establishments")
+data class EstablishmentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    /** Autres écritures, séparées par des virgules. */
+    val aliases: String = "",
+) {
+    /** Forme utilisée par les listes du modèle : « Nom = alias1, alias2 ». */
+    fun asListEntry(): String = if (aliases.isBlank()) name else "$name = $aliases"
+}
+
+/** Dossier surveillé (WhatsApp Documents, Téléchargements…), autorisé par l'utilisateur. */
+@Entity(tableName = "watched_folders")
+data class WatchedFolder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val uri: String,
+    val label: String,
+    val source: String,
+    val favorite: Boolean = false,
+)
+
+/** Documents déjà vus dans un dossier surveillé (pour ne proposer que les nouveaux). */
+@Entity(tableName = "seen_documents")
+data class SeenDocument(@PrimaryKey val key: String, val at: Long)
 
 data class DashboardStats(
     val files: Int,
@@ -126,8 +166,36 @@ interface AppDao {
     @Query("UPDATE mappings SET targetColumn = :newName WHERE templateId = :templateId AND targetColumn = :oldName")
     suspend fun renameMappingTarget(templateId: Long, oldName: String, newName: String)
 
-    // Compilations
-    @Query("SELECT * FROM compilations ORDER BY createdAt DESC") fun compilations(): Flow<List<CompilationEntity>>
+    // Compilations : la liste ne montre que la dernière version de chaque compilation
+    @Query("SELECT * FROM compilations c WHERE c.id = (SELECT MAX(id) FROM compilations WHERE groupId = c.groupId) ORDER BY createdAt DESC")
+    fun compilations(): Flow<List<CompilationEntity>>
+    @Query("SELECT * FROM compilations WHERE groupId = :groupId ORDER BY version DESC") fun versions(groupId: Long): Flow<List<CompilationEntity>>
+    @Query("SELECT * FROM compilations WHERE groupId = :groupId ORDER BY version DESC") suspend fun versionsNow(groupId: Long): List<CompilationEntity>
+    @Query("SELECT * FROM compilations c WHERE c.id = (SELECT MAX(id) FROM compilations WHERE groupId = c.groupId) ORDER BY createdAt DESC")
+    suspend fun latestCompilationsNow(): List<CompilationEntity>
+    @Update suspend fun updateCompilation(c: CompilationEntity)
+    @Query("DELETE FROM compilations WHERE groupId = :groupId") suspend fun deleteGroup(groupId: Long)
+
+    // Historique
+    @Insert suspend fun log(h: HistoryEntity)
+    @Query("SELECT * FROM history ORDER BY at DESC LIMIT 500") fun history(): Flow<List<HistoryEntity>>
+    @Query("DELETE FROM history") suspend fun clearHistory()
+
+    // Établissements
+    @Query("SELECT * FROM establishments ORDER BY name COLLATE NOCASE") fun establishments(): Flow<List<EstablishmentEntity>>
+    @Query("SELECT * FROM establishments ORDER BY name COLLATE NOCASE") suspend fun establishmentsNow(): List<EstablishmentEntity>
+    @Insert suspend fun insertEstablishment(e: EstablishmentEntity): Long
+    @Update suspend fun updateEstablishment(e: EstablishmentEntity)
+    @Query("DELETE FROM establishments WHERE id IN (:ids)") suspend fun deleteEstablishments(ids: List<Long>)
+
+    // Dossiers surveillés
+    @Query("SELECT * FROM watched_folders ORDER BY label") fun folders(): Flow<List<WatchedFolder>>
+    @Query("SELECT * FROM watched_folders") suspend fun foldersNow(): List<WatchedFolder>
+    @Insert suspend fun insertFolder(f: WatchedFolder): Long
+    @Update suspend fun updateFolder(f: WatchedFolder)
+    @Query("DELETE FROM watched_folders WHERE id = :id") suspend fun deleteFolder(id: Long)
+    @Query("SELECT COUNT(*) FROM seen_documents WHERE `key` = :key") suspend fun seen(key: String): Int
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun markSeen(d: SeenDocument)
     @Query("SELECT * FROM compilations WHERE id = :id") suspend fun compilation(id: Long): CompilationEntity?
     @Insert suspend fun insertCompilation(c: CompilationEntity): Long
     @Query("DELETE FROM compilations WHERE id = :id") suspend fun deleteCompilation(id: Long)
@@ -135,22 +203,29 @@ interface AppDao {
     @Query(
         """SELECT (SELECT COUNT(*) FROM files) AS files,
                   (SELECT COUNT(*) FROM templates) AS templates,
-                  (SELECT COUNT(*) FROM compilations) AS compilations,
+                  (SELECT COUNT(DISTINCT groupId) FROM compilations) AS compilations,
                   (SELECT COUNT(*) FROM files WHERE status = 'EN_ATTENTE') AS pending,
-                  (SELECT COALESCE(SUM(rowCount), 0) FROM compilations) AS compiledRows,
-                  (SELECT COALESCE(SUM(anomalyCount), 0) FROM compilations) AS anomalies,
+                  (SELECT COALESCE(SUM(rowCount), 0) FROM compilations c WHERE c.id = (SELECT MAX(id) FROM compilations WHERE groupId = c.groupId)) AS compiledRows,
+                  (SELECT COALESCE(SUM(anomalyCount), 0) FROM compilations c WHERE c.id = (SELECT MAX(id) FROM compilations WHERE groupId = c.groupId)) AS anomalies,
                   (SELECT MAX(createdAt) FROM compilations) AS lastCompilation"""
     )
     fun stats(): Flow<DashboardStats>
 }
 
-@Database(entities = [ImportedFile::class, TemplateEntity::class, MappingEntity::class, CompilationEntity::class], version = 1, exportSchema = false)
+@Database(
+    entities = [ImportedFile::class, TemplateEntity::class, MappingEntity::class, CompilationEntity::class,
+        HistoryEntity::class, EstablishmentEntity::class, WatchedFolder::class, SeenDocument::class],
+    version = 2, exportSchema = false,
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): AppDao
 
     companion object {
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "compilexcel.db").build()
+            // La version 1 n'a jamais pu être mise à jour sans désinstaller (signature) : pas de données à migrer.
+            Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME).fallbackToDestructiveMigrationFrom(1).build()
+
+        const val DB_NAME = "compilexcel.db"
     }
 }
 
@@ -161,6 +236,7 @@ object Json {
             put(JSONObject().apply {
                 put("name", c.name); put("type", c.type.name); put("required", c.required)
                 put("duplicateKey", c.duplicateKey); put("listValues", JSONArray(c.listValues))
+                put("auto", c.auto.name); c.autoFrom?.let { put("autoFrom", it) }; c.listRef?.let { put("listRef", it) }
             })
         }
     }.toString()
@@ -176,6 +252,9 @@ object Json {
                 required = o.optBoolean("required"),
                 duplicateKey = o.optBoolean("duplicateKey"),
                 listValues = if (lv == null) emptyList() else (0 until lv.length()).map { lv.getString(it) },
+                auto = AutoFill.fromName(o.optString("auto")),
+                autoFrom = o.optString("autoFrom").ifEmpty { null },
+                listRef = o.optString("listRef").ifEmpty { null },
             )
         }
     }

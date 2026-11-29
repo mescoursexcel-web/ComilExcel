@@ -43,6 +43,7 @@ class CompilExcelApp : Application() {
     override fun onCreate() {
         super.onCreate()
         repo = Repository(this, AppDatabase.create(this))
+        runCatching { ne.compilexcel.data.FolderWatchWorker.schedule(this) }
     }
 }
 
@@ -58,6 +59,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var themeMode by mutableStateOf(ThemeMode.entries.getOrElse(prefs.getInt("theme", 0)) { ThemeMode.SYSTEME }); private set
     var pendingShare by mutableStateOf<List<Uri>>(emptyList()); private set
     var pendingSource by mutableStateOf(FileSource.AUTRE); private set
+
+    /** Compilation à compléter (compilation incrémentale), transmise à l'écran Compiler. */
+    var incrementalBase by mutableStateOf<Long?>(null)
 
     /** Modèle pré-rempli par l'import d'un fichier Excel, en attente d'enregistrement. */
     var templateDraft by mutableStateOf<Pair<String, List<ColumnDef>>?>(null)
@@ -175,6 +179,9 @@ fun AppRoot(mainVm: MainViewModel) {
                     TemplateEditorScreen(mainVm, nav, it.arguments?.getLong("id") ?: 0)
                 }
                 composable("compile") { CompileScreen(mainVm, nav) }
+                composable("establishments") { EstablishmentsScreen(mainVm, nav) }
+                composable("history") { HistoryScreen(nav) }
+                composable("settings") { SettingsScreen(mainVm, nav) }
                 composable("results") { ResultsScreen(mainVm, nav) }
                 composable("result/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                     ResultDetailScreen(mainVm, nav, it.arguments?.getLong("id") ?: 0)

@@ -292,6 +292,25 @@ object TypeConverter {
         return Conversion(TypedValue.Text(v), AnomalyKind.FORMAT_INCORRECT, "Valeur absente de la liste (ajoutez-la comme équivalence si elle est correcte)", best)
     }
 
+    /** Cherche dans un texte (ex. nom de fichier) la valeur de liste dont le nom ou une équivalence y figure. */
+    fun findInText(text: String, values: List<String>): String? {
+        val t = compactKey(text)
+        return listAliases(values).filter { (k, _) -> k.length >= 3 && t.contains(k) }.maxByOrNull { it.key.length }?.value
+    }
+
+    /** Nom de fichier lisible : sans extension, sans « _ », sans préfixe d'export. */
+    fun fileLabel(fileName: String): String =
+        cleanSpaces(fileName.substringBeforeLast('.').removePrefix("Compilation_").replace('_', ' '))
+
+    private val FEMALE_TITLES = setOf("mme", "madame", "mlle", "mademoiselle", "hadjia", "hadja", "hajia")
+    private val MALE_TITLES = setOf("m", "mr", "monsieur", "elhadj", "elh", "el", "alhadji")
+
+    /** « F », « M » ou null d'après le titre placé devant le nom. Pas de titre : rien n'est deviné. */
+    fun sexFromTitle(name: String): String? {
+        val first = key(name).split(' ').firstOrNull() ?: return null
+        return when (first) { in FEMALE_TITLES -> "F"; in MALE_TITLES -> "M"; else -> null }
+    }
+
     // ---------------------------------------------------------------- Agents de l'État (Niger)
     /** Permanent : 5 ou 6 chiffres puis une lettre (159822/S, 157548X). */
     private val PERMANENT = Regex("^(\\d{5,6})\\s*[/-]?\\s*([A-Z])$")

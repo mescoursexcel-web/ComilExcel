@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Aucune permission Internet : l'application fonctionne entièrement hors ligne. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".CompilExcelApp"
@@ -44,5 +45,15 @@
                 <data android:mimeType="text/csv" />
             </intent-filter>
         </activity>
+        <!-- Partage des fichiers compilés vers WhatsApp, Gmail… -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fichiers"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

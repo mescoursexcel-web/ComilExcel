@@ -29,9 +29,27 @@ data class ColumnDef(
     val duplicateKey: Boolean = false,
     /** Valeurs autorisées. Une entrée peut porter des équivalences : « Mathématiques = Maths, Math ». */
     val listValues: List<String> = emptyList(),
+    /** Remplissage automatique quand la cellule est vide ou la colonne absente du fichier. */
+    val auto: AutoFill = AutoFill.AUCUN,
+    /** Colonne du modèle servant au calcul (matricule pour le statut, nom pour le sexe). */
+    val autoFrom: String? = null,
+    /** Liste partagée utilisée à la place de [listValues] (ex. « ETABLISSEMENTS »). */
+    val listRef: String? = null,
 ) {
     /** Forme retenue de chaque valeur, sans les équivalences. */
     val listCanonical: List<String> get() = listValues.map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }
+}
+
+/** Colonnes calculées (remplies d'office). */
+enum class AutoFill(val label: String, val needsSource: Boolean) {
+    AUCUN("Aucun", false),
+    STATUT_AGENT("Statut d'après le matricule (Permanent / Contractuel)", true),
+    SEXE_TITRE("Sexe d'après le titre (Mme → F, M. → M)", true),
+    NOM_FICHIER("D'après le nom du fichier source", false);
+
+    companion object {
+        fun fromName(n: String?) = entries.firstOrNull { it.name == n } ?: AUCUN
+    }
 }
 
 /** Valeur brute lue dans un fichier source. */

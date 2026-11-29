@@ -77,14 +77,45 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
 
     fun anomalyKey(a: Anomaly) = "${a.fileName}|${a.lineNumber}|${a.column}|${a.kind}"
 
+    // ---- Compilation incrémentale
+    enum class IncMode(val label: String, val help: String) {
+        AJOUTER("Ajouter", "Les nouveaux fichiers s'ajoutent aux données existantes ; les doublons sont recherchés sur l'ensemble."),
+        REMPLACER("Remplacer", "Les données existantes sont entièrement remplacées par celles des fichiers choisis."),
+        RECOMPILER("Tout recompiler", "Les fichiers déjà traités et les nouveaux sont recompilés ensemble."),
+    }
+    var base by mutableStateOf<ne.compilexcel.data.CompilationEntity?>(null); private set
+    var baseFileIds by mutableStateOf<Set<Long>>(emptySet()); private set
+    var mode by mutableStateOf(IncMode.AJOUTER)
+    private var existingRows: List<List<TypedValue>> = emptyList()
+
     fun chooseTemplate(t: TemplateEntity) {
-        template = t; columns = t.columns
+        template = t
         if (name.isBlank()) name = "Compilation ${t.name}"
+        viewModelScope.launch { columns = repo.resolveColumns(t.columns) }
+    }
+
+    /** Ouvre l'écran Compiler pour compléter une compilation existante. */
+    fun startIncremental(baseId: Long) {
+        viewModelScope.launch {
+            val b = repo.compilation(baseId) ?: return@launch
+            reset()
+            base = b
+            baseFileIds = ne.compilexcel.data.Json.longsFrom(b.fileIdsJson).toSet()
+            template = b.templateId?.let { repo.template(it) } ?: TemplateEntity(id = b.templateId ?: 0, name = b.templateName, columnsJson = b.columnsJson, createdAt = 0, updatedAt = 0)
+            columns = repo.resolveColumns(ne.compilexcel.data.Json.columnsFrom(b.columnsJson))
+            name = b.name
+            existingRows = repo.compiledRows(b)
+        }
+    }
+
+    fun setIncMode(m: IncMode) {
+        mode = m
+        selected = if (m == IncMode.RECOMPILER) selected + baseFileIds else selected - baseFileIds
     }
 
     fun reset() {
         step = 0; files = emptyList(); output = null; corrections = emptyMap(); removedRefs = emptySet(); ignored = emptySet(); readErrors = emptyList()
-        selected = emptySet(); name = ""; template = null
+        selected = emptySet(); name = ""; template = null; base = null; baseFileIds = emptySet(); existingRows = emptyList(); mode = IncMode.AJOUTER
     }
 
     /** Étape 1 → 2 : lecture des fichiers et proposition des correspondances. */
@@ -150,8 +181,9 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
         val newCol = ColumnDef(header, TypeConverter.guessType(header, sample))
         viewModelScope.launch {
             val newCols = columns + newCol
-            repo.saveTemplate(t.id, t.name, newCols)
-            template = repo.template(t.id); columns = newCols
+            if (t.id > 0) repo.saveTemplate(t.id, t.name, t.columns + newCol)
+            if (t.id > 0) template = repo.template(t.id) ?: t
+            columns = newCols
             val ti = newCols.size - 1
             files = files.mapIndexed { i, s ->
                 // Dans les autres fichiers, seule une colonne de même nom est associée d'office
@@ -186,7 +218,8 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val keys = columns.indices.filter { columns[it].duplicateKey }
                 val out = withContext(Dispatchers.Default) {
-                    val raw = Compiler.compile(columns, plans(), corrections, keys) { d, t -> progress = d.toFloat() / t }
+                    val compiled = Compiler.compile(columns, plans(), corrections, keys) { d, t -> progress = d.toFloat() / t }
+                    val raw = if (base != null && mode == IncMode.AJOUTER) Compiler.mergeWithExisting(columns, existingRows, compiled, keys) else compiled
                     val toRemove = raw.rows.indices.filter { (raw.rows[it].fileId to raw.rows[it].lineNumber) in removedRefs }.toSet()
                     if (toRemove.isEmpty()) raw else Compiler.removeRows(raw, toRemove, keys)
                 }
@@ -222,11 +255,22 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
             progress = 0.5f
             try {
                 val final = out.copy(anomalies = out.anomalies.filterNot { anomalyKey(it) in ignored })
-                val id = repo.saveCompilation(name, t, final, files.map { it.file.id })
+                val newIds = files.map { it.file.id }
+                val b = base
+                val id = if (b == null) repo.saveCompilation(name, t, final, newIds)
+                else {
+                    val label = when (mode) {
+                        IncMode.AJOUTER -> "Ajout de ${newIds.size} fichier(s)"
+                        IncMode.REMPLACER -> "Remplacement par ${newIds.size} fichier(s)"
+                        IncMode.RECOMPILER -> "Recompilation de ${newIds.size} fichier(s)"
+                    }
+                    val ids = if (mode == IncMode.AJOUTER) (baseFileIds + newIds).toList() else newIds
+                    repo.saveCompilation(name, t, final, ids, base = b, label = label)
+                }
                 // Mémorisation des correspondances vérifiées (hors noms identiques)
                 for (s in files) for ((ti, si) in s.mapping) {
                     if (si == null || ti >= columns.size) continue
-                    if (s.confidence(ti) == MatchConfidence.EXACTE) continue
+                    if (s.confidence(ti) == MatchConfidence.EXACTE || t.id == 0L) continue
                     repo.memorize(t.id, s.headers[si], columns[ti].name)
                 }
                 onSaved(id)

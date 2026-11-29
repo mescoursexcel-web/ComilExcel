@@ -31,6 +31,7 @@ private val STEPS = listOf("Sélection", "Correspondances", "Contrôle")
 @Composable
 fun CompileScreen(mainVm: MainViewModel, nav: NavHostController) {
     val vm: CompileViewModel = viewModel()
+    LaunchedEffect(mainVm.incrementalBase) { mainVm.incrementalBase?.let { vm.startIncremental(it); mainVm.incrementalBase = null } }
     val app = LocalContext.current.applicationContext as Application
     val templates by app.repo.templates.collectAsStateWithLifecycle(emptyList())
     val allFiles by app.repo.files.collectAsStateWithLifecycle(emptyList())
@@ -38,7 +39,7 @@ fun CompileScreen(mainVm: MainViewModel, nav: NavHostController) {
     Scaffold(
         topBar = {
             Column {
-                TopAppBar(title = { Text("Compiler") }, actions = {
+                TopAppBar(title = { Text(if (vm.base != null) "Compléter une compilation" else "Compiler") }, actions = {
                     if (vm.step > 0) TextButton(onClick = { vm.reset() }) { Text("Recommencer") }
                 })
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -87,13 +88,33 @@ private fun SelectionStep(
 ) {
     var onlyPending by remember { mutableStateOf(true) }
     val readable = allFiles.filter { it.status != FileStatus.ERREUR.name }
-    val shown = if (onlyPending) readable.filter { it.status == FileStatus.EN_ATTENTE.name } else readable
+    val inc = vm.base
+    val pool = when {
+        inc == null -> readable
+        vm.mode == CompileViewModel.IncMode.RECOMPILER -> readable
+        else -> readable.filter { it.id !in vm.baseFileIds }
+    }
+    val shown = if (onlyPending && inc == null) pool.filter { it.status == FileStatus.EN_ATTENTE.name } else pool
     // Le modèle choisi peut avoir été modifié depuis : on le recharge
-    LaunchedEffect(templates) { vm.template?.let { cur -> templates.firstOrNull { it.id == cur.id }?.let { vm.chooseTemplate(it) } } }
+    LaunchedEffect(templates) { if (vm.base == null) vm.template?.let { cur -> templates.firstOrNull { it.id == cur.id }?.let { vm.chooseTemplate(it) } } }
 
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
+            if (inc != null) item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Compléter « ${inc.name} » (version ${inc.version})", style = MaterialTheme.typography.titleMedium)
+                        Text("Modèle : ${inc.templateName} · ${inc.rowCount} ligne(s) · ${vm.baseFileIds.size} fichier(s) déjà traité(s)", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CompileViewModel.IncMode.entries.forEach { m -> FilterChip(vm.mode == m, { vm.setIncMode(m) }, label = { Text(m.label) }) }
+                        }
+                        Text(vm.mode.help, style = MaterialTheme.typography.bodySmall)
+                        Text("La version actuelle est conservée : vous pourrez la restaurer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (inc == null) item {
                 if (templates.isEmpty()) {
                     EmptyState(Icons.Default.ViewColumn, "Aucun modèle", "Créez ou importez d'abord un modèle.") {
                         Button(onClick = { nav.navigate("template/0") }) { Text("Créer un modèle") }
@@ -106,7 +127,7 @@ private fun SelectionStep(
                     Text("Fichiers à compiler (${vm.selected.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     TextButton(onClick = { vm.selected = if (vm.selected.containsAll(shown.map { it.id })) vm.selected - shown.map { it.id }.toSet() else vm.selected + shown.map { it.id } }) { Text("Tout / rien") }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (inc == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(onlyPending, { onlyPending = true }, label = { Text("En attente") })
                     FilterChip(!onlyPending, { onlyPending = false }, label = { Text("Tous les fichiers") })
                 }
@@ -122,7 +143,7 @@ private fun SelectionStep(
                         Checkbox(checked, { vm.selected = if (it) vm.selected + f.id else vm.selected - f.id })
                         Column(Modifier.weight(1f)) {
                             Text(f.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${f.rowCount} ligne(s) · importé le ${formatDateTime(f.importedAt)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${f.rowCount} ligne(s) · importé le ${formatDateTime(f.importedAt)}" + if (f.id in vm.baseFileIds) " · déjà dans la compilation" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

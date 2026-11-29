@@ -28,6 +28,8 @@ fun DashboardScreen(mainVm: MainViewModel, nav: NavHostController) {
     val importer = rememberImportLauncher(mainVm) { nav.goTab("files") }
     val importTemplate = rememberTemplateImportLauncher(mainVm, nav)
     var themeMenu by remember { mutableStateOf(false) }
+    var newDocs by remember { mutableStateOf<List<ne.compilexcel.data.Repository.FolderDoc>>(emptyList()) }
+    LaunchedEffect(Unit) { newDocs = runCatching { app.repo.scanFolders() }.getOrDefault(emptyList()) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         // En-tête
@@ -74,6 +76,23 @@ fun DashboardScreen(mainVm: MainViewModel, nav: NavHostController) {
                 }
             }
 
+            // Nouveaux fichiers dans les dossiers surveillés
+            newDocs.takeIf { it.isNotEmpty() }?.let { docs ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("${docs.size} nouveau(x) fichier(s) Excel dans vos dossiers surveillés", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        docs.take(5).forEach { Text("• ${it.name} (${it.folder.label})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer) }
+                        if (docs.size > 5) Text("• … et ${docs.size - 5} autre(s)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                            Button(onClick = {
+                                mainVm.run("Importation des nouveaux fichiers…", { app.repo.importFolderDocs(docs) }) { r -> mainVm.notify(r.summary()); newDocs = emptyList(); nav.goTab("files") }
+                            }) { Text("Tout importer") }
+                            OutlinedButton(onClick = { mainVm.run("…", { app.repo.markSeen(docs) }) { newDocs = emptyList() } }) { Text("Ignorer") }
+                        }
+                    }
+                }
+            }
+
             Text("Raccourcis", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
             Shortcut(Icons.Default.UploadFile, "Importer des fichiers Excel", "Mémoire interne, carte SD, Téléchargements, Drive…") { importer.start(null) }
             Shortcut(Icons.Default.Forum, "Récupérer les fichiers WhatsApp", "Ouvre le dossier des documents reçus sur WhatsApp") { importer.start(FileSource.WHATSAPP) }
@@ -81,6 +100,9 @@ fun DashboardScreen(mainVm: MainViewModel, nav: NavHostController) {
             Shortcut(Icons.Default.FileOpen, "Importer un modèle Excel", "Lire les en-têtes d'un fichier existant") { importTemplate() }
             Shortcut(Icons.Default.PlayCircle, "Compiler les fichiers", "${stats.pending} fichier(s) en attente") { nav.goTab("compile") }
             Shortcut(Icons.Default.TableChart, "Consulter les résultats", "Tableaux compilés, rapports d'anomalies, exports") { nav.goTab("results") }
+            Shortcut(Icons.Default.School, "Établissements et suivi des envois", "Liste avec abréviations, import Excel, qui a envoyé, qui manque") { nav.navigate("establishments") }
+            Shortcut(Icons.Default.History, "Historique des opérations", "Importations, compilations, exports, suppressions") { nav.navigate("history") }
+            Shortcut(Icons.Default.Settings, "Paramètres", "Sauvegarde, dossiers surveillés, en-tête du PDF") { nav.navigate("settings") }
             Spacer(Modifier.height(8.dp))
         }
     }

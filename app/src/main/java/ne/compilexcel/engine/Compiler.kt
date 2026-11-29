@@ -96,7 +96,7 @@ object Compiler {
             val t = plan.input.table
             val fname = plan.input.fileName
             for ((ti, col) in template.withIndex()) {
-                if (plan.mapping[ti] == null) anomalies += Anomaly(
+                if (plan.mapping[ti] == null && col.auto == AutoFill.AUCUN && !isOrderColumn(col)) anomalies += Anomaly(
                     fname, null, col.name, null,
                     if (col.required) AnomalyKind.OBLIGATOIRE_MANQUANTE else AnomalyKind.COLONNE_ABSENTE,
                     if (col.required) "Colonne obligatoire absente du fichier : cellules laissées vides"
@@ -136,19 +136,24 @@ object Compiler {
                     }
                     val conv = TypeConverter.convert(raw, col, plan.dateOrders[ti] ?: DateOrder.DAY_FIRST, ti in plan.uncertainDates)
                     values += conv.value
-                    if (conv.value != TypedValue.Empty) anyValue = true
+                    if (conv.value != TypedValue.Empty && col.auto == AutoFill.AUCUN) anyValue = true
                     if (conv.kind != null) rowAnomalies += Anomaly(fname, row.lineNumber, col.name, raw.display(), conv.kind, conv.message ?: conv.kind.label, conv.suggestion)
                     else if (col.required && conv.value == TypedValue.Empty && si != null)
                         rowAnomalies += Anomaly(fname, row.lineNumber, col.name, "", AnomalyKind.VALEUR_VIDE, "Valeur obligatoire manquante")
                 }
                 // Ligne dont seules des colonnes hors modèle sont remplies : on la compte comme vide
                 if (!anyValue) { emptyRemoved++; continue }
+                fillAuto(template, values, fname, row.lineNumber, rowAnomalies)
                 anomalies += rowAnomalies
                 rows += CompiledRow(values, plan.input.fileId, fname, row.lineNumber)
             }
         }
         progress(total, total)
-        // Colonne « N° » / « N° d'ordre » : renumérotation continue après regroupement des fichiers
+        return finish(template, rows, anomalies, duplicateKeys, emptyRemoved)
+    }
+
+    /** Renumérotation de la colonne N° et détection des doublons sur l'ensemble des lignes. */
+    fun finish(template: List<ColumnDef>, rows: MutableList<CompiledRow>, anomalies: MutableList<Anomaly>, duplicateKeys: List<Int>, emptyRemoved: Int): CompilationOutput {
         template.indices.filter { isOrderColumn(template[it]) }.forEach { ci ->
             rows.forEachIndexed { i, r -> rows[i] = r.copy(values = r.values.toMutableList().also { it[ci] = TypedValue.Number(i + 1.0) }) }
         }
@@ -166,6 +171,54 @@ object Compiler {
             }
         }
         return CompilationOutput(template, rows, anomalies, dups, emptyRemoved)
+    }
+
+    /** Remplit les colonnes calculées restées vides. */
+    fun fillAuto(template: List<ColumnDef>, values: MutableList<TypedValue>, fileName: String, line: Int, anomalies: MutableList<Anomaly>) {
+        for ((ti, col) in template.withIndex()) {
+            if (col.auto == AutoFill.AUCUN || values[ti] != TypedValue.Empty) continue
+            val from = col.autoFrom?.let { n -> template.indexOfFirst { it.name == n } }?.takeIf { it >= 0 }?.let { values[it].display() }
+            val text: String? = when (col.auto) {
+                AutoFill.STATUT_AGENT -> from?.let { TypeConverter.agentKind(it)?.label }
+                AutoFill.SEXE_TITRE -> from?.let { TypeConverter.sexFromTitle(it) }
+                AutoFill.NOM_FICHIER ->
+                    if (col.type == ColumnType.LISTE && col.listValues.isNotEmpty()) TypeConverter.findInText(fileName, col.listValues) ?: TypeConverter.fileLabel(fileName)
+                    else TypeConverter.fileLabel(fileName)
+                AutoFill.AUCUN -> null
+            }
+            if (text.isNullOrBlank()) continue
+            val conv = TypeConverter.convert(RawValue.Text(text), col)
+            values[ti] = conv.value
+            if (conv.kind != null) anomalies += Anomaly(fileName, line, col.name, text, conv.kind, (conv.message ?: conv.kind.label) + " (valeur calculée)", conv.suggestion)
+        }
+    }
+
+    /**
+     * Compilation incrémentale : lignes déjà compilées + nouvelles lignes.
+     * Les doublons sont recherchés sur l'ensemble ; seules les anomalies des nouveaux fichiers sont reprises.
+     */
+    fun mergeWithExisting(template: List<ColumnDef>, existing: List<List<TypedValue>>, added: CompilationOutput, duplicateKeys: List<Int>): CompilationOutput {
+        val rows = ArrayList<CompiledRow>(existing.size + added.rows.size)
+        existing.forEachIndexed { i, v -> rows += CompiledRow(v, EXISTING_FILE_ID, EXISTING_FILE_NAME, i + 2) }
+        rows += added.rows
+        val anomalies = added.anomalies.filter { it.kind != AnomalyKind.DOUBLON_POTENTIEL }.toMutableList()
+        return finish(template, rows, anomalies, duplicateKeys, added.emptyRowsRemoved)
+    }
+
+    const val EXISTING_FILE_ID = -1L
+    const val EXISTING_FILE_NAME = "Compilation précédente"
+
+    /** Relit les lignes d'un classeur produit par l'application (1re ligne = en-têtes). */
+    fun typedRows(sheet: RawSheet, width: Int): List<List<TypedValue>> = sheet.rows.drop(1).map { r ->
+        (0 until width).map { i ->
+            when (val v = r.cells.getOrElse(i) { RawValue.Empty }) {
+                RawValue.Empty -> TypedValue.Empty
+                is RawValue.Number -> TypedValue.Number(v.value)
+                is RawValue.DateValue -> TypedValue.DateValue(v.value)
+                is RawValue.Text -> if (v.value.isEmpty()) TypedValue.Empty else TypedValue.Text(v.value)
+                is RawValue.Bool -> TypedValue.Text(if (v.value) "Oui" else "Non")
+            }
+        }
     }
 
     private val FOOTER = Regex("^(fait a|fait le|fait au|l inspecteur|inspecteur|le directeur|la directrice|le principal|la principale|le proviseur|le chef|la cheffe|le secretaire|le president|signature|signe|visa|cachet|certifie|arrete|ampliation|p o|pour le|pour la|le censeur|le surveillant general)\\b")
