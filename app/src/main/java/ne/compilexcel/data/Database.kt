@@ -144,7 +144,7 @@ interface AppDao {
     fun stats(): Flow<DashboardStats>
 }
 
-@Database(entities = [ImportedFile::class, TemplateEntity::class, MappingEntity::class, CompilationEntity::class], version = 1, exportSchema = true)
+@Database(entities = [ImportedFile::class, TemplateEntity::class, MappingEntity::class, CompilationEntity::class], version = 1, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): AppDao
 
