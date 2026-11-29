@@ -28,6 +28,13 @@ object TypeConverter {
     private val ELISIONS = setOf("d", "l")
     private val ROMAN = Regex("^(?i)(i{1,3}|iv|v|vi{0,3}|ix|x{1,3})$")
 
+    /** Sigles toujours écrits en majuscules, même si le texte d'origine est tout en majuscules ou tout en minuscules. */
+    val ACRONYMS = mutableSetOf(
+        "CES", "CEG", "CEA", "CEM", "CET", "CSP", "CFPT", "CFM", "CMS", "CSI", "EP", "EPP", "EPF", "EFA",
+        "DREN", "DDEN", "DRENA", "DDENA", "DREP", "IEP", "IEPD", "IEA", "IPR", "MEN", "MEP", "MES", "BEPC", "CFEPD",
+        "ONG", "CNSS", "CHR", "CHU", "ENS", "ENI", "UAM", "ABM", "ZAM", "BP", "SARL", "SA",
+    )
+
     fun stripAccents(s: String): String =
         Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
 
@@ -50,6 +57,7 @@ object TypeConverter {
         if (w.isEmpty()) return w
         val letters = w.filter { it.isLetter() }
         // Sigles (CEG, CES, DREN) et chiffres romains conservés si le reste du texte n'est pas en majuscules
+        if (letters.isNotEmpty() && letters.uppercase() in ACRONYMS) return w.uppercase()
         if (!allCaps && letters.length in 2..5 && letters == letters.uppercase() && letters.any { it.isLetter() }) return w
         if (ROMAN.matches(w) && !first && w == w.uppercase()) return w
         val lower = w.lowercase()
@@ -230,7 +238,7 @@ object TypeConverter {
             ColumnType.DECIMAL -> numberOf(raw, false)?.let { Conversion(TypedValue.Number(it)) } ?: bad(raw, "Nombre attendu")
             ColumnType.MONTANT -> numberOf(raw, true)?.let { Conversion(TypedValue.Number(it)) } ?: bad(raw, "Montant attendu")
             ColumnType.TELEPHONE -> phone(raw)
-            ColumnType.MATRICULE -> Conversion(TypedValue.Text(cleanSpaces(raw.display())))
+            ColumnType.MATRICULE -> Conversion(TypedValue.Text(cleanSpaces(raw.display()).uppercase()))
             ColumnType.LISTE -> listValue(raw, col)
             ColumnType.BOOLEEN -> bool(raw)
         }

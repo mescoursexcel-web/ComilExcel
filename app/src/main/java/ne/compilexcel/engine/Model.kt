@@ -94,6 +94,7 @@ enum class AnomalyKind(val label: String) {
     COLONNE_NON_RECONNUE("Colonne non reconnue"),
     COLONNE_ABSENTE("Colonne absente"),
     ERREUR_LECTURE("Erreur de lecture"),
+    LIGNE_HORS_TABLEAU("Ligne hors tableau ignorée"),
 }
 
 data class Anomaly(

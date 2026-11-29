@@ -106,10 +106,23 @@ object Compiler {
             for (extra in plan.ignoredExtras) anomalies += Anomaly(
                 fname, t.headerLine, extra, null, AnomalyKind.COLONNE_NON_RECONNUE, "Colonne du fichier ignorée (absente du modèle)",
             )
+            var footerSeen = false
+            val mappedCols = plan.mapping.values.filterNotNull().distinct()
             for (row in t.rows) {
                 done++
                 if (done % 500 == 0) progress(done, total)
                 if (row.cells.all { it.isBlank() }) { emptyRemoved++; continue }
+                // Mentions de bas de page (« Fait à Niamey le… », « L'Inspecteur », signature) : hors du tableau
+                val filled = row.cells.count { !it.isBlank() }
+                val filledMapped = mappedCols.count { !t.cell(row, it).isBlank() }
+                val isFooter = filled <= 3 && row.cells.any { !it.isBlank() && isFooterText(it.display()) }
+                if (isFooter) footerSeen = true
+                if (isFooter || (footerSeen && filledMapped <= 1 && template.size >= 3)) {
+                    anomalies += Anomaly(fname, row.lineNumber, null, row.cells.filterNot { it.isBlank() }.joinToString(" | ") { it.display() },
+                        AnomalyKind.LIGNE_HORS_TABLEAU, "Mention de bas de page ou signature : non reprise dans la compilation")
+                    continue
+                }
+                if (filledMapped >= 2) footerSeen = false
                 val values = ArrayList<TypedValue>(template.size)
                 val rowAnomalies = ArrayList<Anomaly>()
                 var anyValue = false
@@ -135,6 +148,10 @@ object Compiler {
             }
         }
         progress(total, total)
+        // Colonne « N° » / « N° d'ordre » : renumérotation continue après regroupement des fichiers
+        template.indices.filter { isOrderColumn(template[it]) }.forEach { ci ->
+            rows.forEachIndexed { i, r -> rows[i] = r.copy(values = r.values.toMutableList().also { it[ci] = TypedValue.Number(i + 1.0) }) }
+        }
         val dups = findDuplicates(rows, duplicateKeys)
         for (g in dups) {
             val first = rows[g.rowIndices.first()]
@@ -150,6 +167,14 @@ object Compiler {
         }
         return CompilationOutput(template, rows, anomalies, dups, emptyRemoved)
     }
+
+    private val FOOTER = Regex("^(fait a|fait le|fait au|l inspecteur|inspecteur|le directeur|la directrice|le principal|la principale|le proviseur|le chef|la cheffe|le secretaire|le president|signature|signe|visa|cachet|certifie|arrete|ampliation|p o|pour le|pour la|le censeur|le surveillant general)\\b")
+
+    fun isFooterText(s: String): Boolean = FOOTER.containsMatchIn(TypeConverter.key(s))
+
+    private val ORDER_NAMES = setOf("n", "no", "n o", "num", "numero", "n ordre", "no ordre", "n d ordre", "numero d ordre", "ordre", "n de ligne")
+
+    fun isOrderColumn(c: ColumnDef): Boolean = c.type == ColumnType.ENTIER && TypeConverter.key(c.name) in ORDER_NAMES
 
     fun duplicateKey(values: List<TypedValue>, keys: List<Int>): String? {
         val parts = keys.map { values.getOrElse(it) { TypedValue.Empty }.display().let(TypeConverter::key) }
