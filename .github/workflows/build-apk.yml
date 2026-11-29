@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -22,3 +25,12 @@ jobs:
         with:
           name: CompilExcel-apk
           path: app/build/outputs/apk/release/*.apk
+      - name: Publier l'APK (page Releases)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derniere-version
+          name: CompilExcel – dernière version
+          body: APK construit automatiquement à partir du dernier envoi sur main.
+          files: app/build/outputs/apk/release/*.apk
+          make_latest: true
