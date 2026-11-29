@@ -17,9 +17,19 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Clé de signature (secret du dépôt, si présent)
+        env:
+          CX_KEYSTORE_B64: ${{ secrets.CX_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$CX_KEYSTORE_B64" ]; then
+            echo "$CX_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/compilexcel.jks"
+            echo "CX_KEYSTORE_PATH=$RUNNER_TEMP/compilexcel.jks" >> "$GITHUB_ENV"
+          fi
       - name: Tests du moteur
         run: chmod +x gradlew && ./gradlew test --stacktrace
       - name: Construction de l'APK
+        env:
+          CX_KEYSTORE_PASSWORD: ${{ secrets.CX_KEYSTORE_PASSWORD }}
         run: ./gradlew assembleRelease --stacktrace
       - uses: actions/upload-artifact@v4
         with:

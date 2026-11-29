@@ -13,15 +13,29 @@ android {
         applicationId = "ne.compilexcel"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
+    // Clé de signature fixe, fournie par les secrets GitHub (jamais dans le dépôt) :
+    // chaque nouvelle version s'installe ainsi par-dessus la précédente.
+    val keystorePath = System.getenv("CX_KEYSTORE_PATH")
+    signingConfigs {
+        if (keystorePath != null) create("compilexcel") {
+            storeFile = file(keystorePath)
+            storePassword = System.getenv("CX_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("CX_KEY_ALIAS") ?: "compilexcel"
+            keyPassword = System.getenv("CX_KEYSTORE_PASSWORD")
+        }
+    }
+    val signing = if (keystorePath != null) signingConfigs.getByName("compilexcel") else signingConfigs.getByName("debug")
+
     buildTypes {
+        debug {
+            signingConfig = signing
+        }
         release {
-            // Signature de débogage pour obtenir un APK installable directement.
-            // Pour une diffusion sur le Play Store, créer votre propre clé (voir GUIDE.md).
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signing
             isMinifyEnabled = false
         }
     }
