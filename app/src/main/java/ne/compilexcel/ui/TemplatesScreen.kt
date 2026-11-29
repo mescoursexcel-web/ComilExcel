@@ -44,20 +44,23 @@ fun TemplatesScreen(mainVm: MainViewModel, nav: NavHostController) {
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("Modèles") }, actions = {
-                TextButton(onClick = importTemplate) { Icon(Icons.Default.FileOpen, null); Spacer(Modifier.width(6.dp)); Text("Importer Excel") }
-            })
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { mainVm.templateDraft = null; nav.navigate("template/0") }, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Nouveau modèle") })
+            TopAppBar(title = { Text("Modèles") })
         },
         contentWindowInsets = WindowInsets(0),
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = { mainVm.templateDraft = null; nav.navigate("template/0") }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Créer un modèle", maxLines = 1)
+                }
+                FilledTonalButton(onClick = importTemplate, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.FileOpen, null); Spacer(Modifier.width(6.dp)); Text("Depuis un fichier Excel", maxLines = 2)
+                }
+            }
             SearchField(query, { query = it }, "Rechercher un modèle", Modifier.padding(horizontal = 16.dp))
             if (visible.isEmpty()) EmptyState(
                 Icons.Default.ViewColumn, if (templates.isEmpty()) "Aucun modèle" else "Aucun résultat",
-                "Un modèle décrit les colonnes du fichier compilé et le type de chacune.",
+                "Un modèle décrit les colonnes du fichier compilé et le type de chacune. Créez-le colonne par colonne, ou à partir des en-têtes d'un fichier Excel existant.",
             )
             LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(visible, key = { it.id }) { t ->
@@ -154,6 +157,17 @@ fun TemplateEditorScreen(mainVm: MainViewModel, nav: NavHostController, id: Long
         loaded = true
     }
 
+    // Lecture des en-têtes d'un fichier Excel choisi (le fichier n'est pas modifié)
+    val pickExcel = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) mainVm.run("Lecture de la structure du fichier…", { repo.readExternal(uri) }) { (fileName, table) ->
+            if (name.isBlank()) name = fileName.substringBeforeLast('.')
+            cols.clear()
+            cols.addAll(ne.compilexcel.engine.Compiler.templateFromTable(table).map { EditCol(name = it.name, type = it.type, listValues = it.listValues.joinToString(", ")) })
+            preview = table.headers to table.rows.take(5).map { r -> table.headers.indices.map { table.cell(r, it).display() } }
+            mainVm.notify("${table.headers.size} colonne(s) détectée(s) : vérifiez les types puis enregistrez")
+        }
+    }
+
     fun validate(): String? {
         if (name.isBlank()) return "Donnez un nom au modèle"
         if (cols.isEmpty()) return "Ajoutez au moins une colonne"
@@ -190,6 +204,11 @@ fun TemplateEditorScreen(mainVm: MainViewModel, nav: NavHostController, id: Long
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 OutlinedTextField(name, { name = it }, label = { Text("Nom du modèle") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+            if (id == 0L && preview == null) item {
+                OutlinedButton(onClick = { pickExcel.launch(EXCEL_MIME) }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.FileOpen, null); Spacer(Modifier.width(6.dp)); Text("Remplir à partir d'un fichier Excel")
+                }
             }
             preview?.let { (headers, rows) ->
                 item {
