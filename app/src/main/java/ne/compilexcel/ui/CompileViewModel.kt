@@ -45,6 +45,13 @@ data class FileState(
     fun pendingCount(templateSize: Int) =
         (0 until templateSize).count { needsConfirmation(it) || dateNeedsChoice(it) } + unusedHeaders().count { it !in extras }
 
+    /** Ce qui reste à décider pour ce fichier, en clair. */
+    fun pendingItems(cols: List<ColumnDef>): List<String> = buildList {
+        cols.indices.filter { needsConfirmation(it) }.forEach { add("confirmer la colonne « ${cols[it].name} » (${headers[mapping[it]!!]})") }
+        cols.indices.filter { dateNeedsChoice(it) }.forEach { add("préciser l'ordre jour/mois des dates de « ${cols[it].name} »") }
+        unusedHeaders().filter { it !in extras }.forEach { add("ignorer ou ajouter la colonne supplémentaire « $it »") }
+    }
+
     fun unusedHeaders(): List<String> {
         val used = mapping.values.filterNotNull().toSet()
         return headers.indices.filter { it !in used && headers[it].isNotBlank() }.map { headers[it] }
@@ -114,6 +121,23 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
     fun setMapping(fi: Int, ti: Int, si: Int?) = update(fi) { it.copy(mapping = it.mapping + (ti to si), confirmed = it.confirmed + ti) }
     fun confirm(fi: Int, ti: Int) = update(fi) { it.copy(confirmed = it.confirmed + ti) }
     fun confirmAll(fi: Int) = update(fi) { s -> s.copy(confirmed = s.confirmed + columns.indices) }
+
+    /**
+     * Valide d'un coup toutes les propositions : correspondances probables confirmées,
+     * dates lues dans l'ordre détecté (jj/mm par défaut), colonnes supplémentaires ignorées.
+     * Action explicite de l'utilisateur, jamais automatique.
+     */
+    fun acceptAll() {
+        files = files.map { s ->
+            val dates = s.analysis.dateDetections.keys.filter { s.dateNeedsChoice(it) }
+            s.copy(
+                confirmed = s.confirmed + columns.indices,
+                dateOrders = s.dateOrders + dates.associateWith { s.dateOrders[it] ?: DateOrder.DAY_FIRST },
+                dateChosen = s.dateChosen + dates,
+                extras = s.extras + s.unusedHeaders().filter { it !in s.extras }.associateWith { false },
+            )
+        }
+    }
     fun setDateOrder(fi: Int, ti: Int, o: DateOrder) = update(fi) { it.copy(dateOrders = it.dateOrders + (ti to o), dateChosen = it.dateChosen + ti) }
     fun ignoreExtra(fi: Int, header: String) = update(fi) { it.copy(extras = it.extras + (header to false)) }
 

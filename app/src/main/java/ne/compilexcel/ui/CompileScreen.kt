@@ -138,17 +138,30 @@ private fun SelectionStep(
 @Composable
 private fun MappingStep(vm: CompileViewModel, mainVm: MainViewModel) {
     var addExtra by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var acceptAll by remember { mutableStateOf(false) }
     val cols = vm.columns
     val pending = vm.files.sumOf { it.pendingCount(cols.size) }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Text(
-                    if (pending == 0) "Toutes les correspondances sont vérifiées."
-                    else "$pending point(s) à vérifier. Les correspondances incertaines ne sont jamais validées sans vous.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (pending == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
-                )
+                if (pending == 0) Text("Tout est vérifié : vous pouvez contrôler les données.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                else Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Il reste $pending point(s) à décider avant de continuer", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        Spacer(Modifier.height(4.dp))
+                        vm.files.forEach { st ->
+                            val items = st.pendingItems(cols)
+                            if (items.isNotEmpty()) {
+                                Text(st.file.displayName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.padding(top = 4.dp))
+                                items.take(8).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer) }
+                                if (items.size > 8) Text("• … et ${items.size - 8} autre(s)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text("Vous pouvez régler chaque point dans les fiches ci-dessous, ou tout valider d'un coup.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        Button(onClick = { acceptAll = true }, modifier = Modifier.padding(top = 6.dp)) { Text("Tout valider") }
+                    }
+                }
             }
             if (vm.readErrors.isNotEmpty()) item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
@@ -160,8 +173,15 @@ private fun MappingStep(vm: CompileViewModel, mainVm: MainViewModel) {
             }
             vm.files.forEachIndexed { fi, st -> fileMappingCard(fi, st, cols, vm) { h -> addExtra = fi to h } }
         }
-        BottomActions({ vm.step = 0 }, "Contrôler les données", vm.canReview() && vm.progress == null) { vm.review() }
+        BottomActions({ vm.step = 0 }, if (pending == 0) "Contrôler les données" else "Encore $pending point(s) à décider", vm.canReview() && vm.progress == null) { vm.review() }
     }
+    if (acceptAll) ConfirmDialog(
+        "Tout valider ?",
+        "Les correspondances proposées seront confirmées, les dates ambiguës lues en jj/mm/aaaa et les colonnes supplémentaires ignorées. Vous pourrez vérifier le résultat à l'écran suivant.",
+        confirmLabel = "Tout valider", destructive = false,
+        onConfirm = { vm.acceptAll(); mainVm.notify("Propositions validées") },
+        onDismiss = { acceptAll = false },
+    )
     addExtra?.let { (fi, h) ->
         ConfirmDialog(
             "Ajouter « $h » au modèle ?",
