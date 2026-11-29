@@ -249,17 +249,22 @@ object TypeConverter {
 
     private fun phone(raw: RawValue): Conversion {
         val s = raw.display().trim()
-        val plus = s.startsWith("+") || s.startsWith("00")
-        val digits = s.filter { it.isDigit() }
-        val other = s.filterNot { it.isDigit() || it in " +-./() " }
-        if (other.isNotEmpty() || digits.length !in 6..15)
-            return Conversion(TypedValue.Text(s), AnomalyKind.FORMAT_INCORRECT, "Numéro de téléphone invalide")
-        val normalized = when {
-            s.startsWith("+") -> "+$digits"
-            s.startsWith("00") && plus -> "+" + digits.removePrefix("00")
-            else -> digits
+        // Plusieurs numéros dans la même cellule : « 96 96 71 44/ 90 09 89 55 »
+        val parts = s.split(Regex("\\s*[/;,|]\\s*|\\s+(?:et|ou)\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
+        val out = ArrayList<String>()
+        for (p in parts) {
+            val digits = p.filter { it.isDigit() }
+            val other = p.filterNot { it.isDigit() || it in " +-.()\u00A0" }
+            if (other.isNotEmpty() || digits.length !in 6..15)
+                return Conversion(TypedValue.Text(s), AnomalyKind.FORMAT_INCORRECT, "Numéro de téléphone invalide")
+            out += when {
+                p.startsWith("+") -> "+$digits"
+                p.startsWith("00") && digits.length > 10 -> "+" + digits.removePrefix("00")
+                else -> digits
+            }
         }
-        return Conversion(TypedValue.Text(normalized))
+        if (out.isEmpty()) return Conversion(TypedValue.Empty)
+        return Conversion(TypedValue.Text(out.joinToString(" / ")))
     }
 
     private fun listValue(raw: RawValue, col: ColumnDef): Conversion {
@@ -288,7 +293,7 @@ object TypeConverter {
     /** Propose un type à partir du nom de colonne et d'un échantillon de valeurs. */
     fun guessType(header: String, sample: List<RawValue>): ColumnType {
         val h = key(header)
-        val words = h.split(' ').toSet()
+        val words = h.split(' ').flatMap { listOf(it, it.removeSuffix("s")) }.toSet()
         when {
             h.contains("date") || h.startsWith("ne le") || h.contains("naissance") && !h.contains("lieu") -> return ColumnType.DATE
             words.any { it in setOf("tel", "telephone", "phone", "portable", "cellulaire", "contact", "whatsapp") } -> return ColumnType.TELEPHONE

@@ -66,8 +66,11 @@ object ColumnMatcher {
         setOf("commune", "localite"),
     )
 
-    fun normalize(header: String): String =
-        TypeConverter.key(header).split(' ').filter { it.isNotEmpty() && it !in STOP }.joinToString(" ")
+    fun normalize(header: String): String {
+        val k = TypeConverter.key(header)
+        // « N° » ne contient que des mots vides : on garde alors la clé complète
+        return k.split(' ').filter { it.isNotEmpty() && it !in STOP }.joinToString(" ").ifEmpty { k }
+    }
 
     private fun synonymGroup(n: String): Int =
         SYNONYMS.indexOfFirst { g -> g.any { normalize(it) == n } }
