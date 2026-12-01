@@ -22,7 +22,11 @@ jobs:
           CX_KEYSTORE_B64: ${{ secrets.CX_KEYSTORE_B64 }}
         run: |
           if [ -n "$CX_KEYSTORE_B64" ]; then
-            echo "$CX_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/compilexcel.jks"
+            # Espaces et retours à la ligne ajoutés au collage sont retirés avant le décodage
+            if ! printf '%s' "$CX_KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/compilexcel.jks"; then
+              echo "::error::Le secret CX_KEYSTORE_B64 est incomplet ou abîmé : recollez le texte du fichier cle-signature-CompilExcel.txt"
+              exit 1
+            fi
             echo "CX_KEYSTORE_PATH=$RUNNER_TEMP/compilexcel.jks" >> "$GITHUB_ENV"
           fi
       - name: Tests du moteur
