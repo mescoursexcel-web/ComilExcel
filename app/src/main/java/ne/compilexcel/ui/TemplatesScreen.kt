@@ -192,7 +192,7 @@ fun TemplateEditorScreen(mainVm: MainViewModel, nav: NavHostController, id: Long
         if (cols.any { it.name.isBlank() }) return "Toutes les colonnes doivent avoir un nom"
         val dup = cols.groupBy { TypeConverter.key(it.name) }.filter { it.value.size > 1 }.keys.firstOrNull()
         if (dup != null) return "Deux colonnes portent le même nom : « $dup »"
-        if (cols.any { it.type == ColumnType.LISTE && !it.useEstablishments && it.toDef().listValues.isEmpty() }) return "Indiquez les valeurs des listes déroulantes"
+        if (cols.any { it.type == ColumnType.LISTE && !it.useEstablishments && it.auto != AutoFill.STATUT_ETABLISSEMENT && it.toDef().listValues.isEmpty() }) return "Indiquez les valeurs des listes déroulantes"
         if (cols.any { it.auto.needsSource && cols.none { o -> o.key != it.key && o.name == it.autoFrom } }) return "Choisissez la colonne servant au remplissage automatique"
         return null
     }
@@ -304,7 +304,7 @@ private fun ColumnEditor(index: Int, col: EditCol, count: Int, others: List<Stri
                 Checkbox(col.useEstablishments, { onChange(col.copy(useEstablishments = it)) })
                 Text("Utiliser la liste des établissements (avec leurs abréviations)", style = MaterialTheme.typography.bodyMedium)
             }
-            if (col.type == ColumnType.LISTE && !col.useEstablishments) {
+            if (col.type == ColumnType.LISTE && !col.useEstablishments && col.auto != AutoFill.STATUT_ETABLISSEMENT) {
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     col.listValues, { onChange(col.copy(listValues = it)) },
@@ -318,7 +318,11 @@ private fun ColumnEditor(index: Int, col: EditCol, count: Int, others: List<Stri
             if (col.auto.needsSource) {
                 Spacer(Modifier.height(6.dp))
                 SelectBox(
-                    if (col.auto == AutoFill.STATUT_AGENT) "Colonne du matricule" else "Colonne du nom (avec Mme, M.…)",
+                    when (col.auto) {
+                        AutoFill.STATUT_AGENT -> "Colonne du matricule"
+                        AutoFill.STATUT_ETABLISSEMENT -> "Colonne de l'établissement"
+                        else -> "Colonne du nom (avec Mme, M.…)"
+                    },
                     others, col.autoFrom?.takeIf { it in others }, { it }, { onChange(col.copy(autoFrom = it)) },
                 )
             }

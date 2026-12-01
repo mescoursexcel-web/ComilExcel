@@ -44,6 +44,7 @@ class ResultViewModel(app: Application) : AndroidViewModel(app) {
     var rows by mutableStateOf<List<List<TypedValue>>?>(null); private set
     var anomalies by mutableStateOf<ViewTable?>(null); private set
     var establishments by mutableStateOf<List<String>>(emptyList()); private set
+    var statuses by mutableStateOf<Map<String, String>>(emptyMap()); private set
     var edits by mutableIntStateOf(0); private set
     var error by mutableStateOf<String?>(null); private set
     private var loadedId = -1L
@@ -59,6 +60,7 @@ class ResultViewModel(app: Application) : AndroidViewModel(app) {
                 rows = repo.compiledRows(c)
                 anomalies = repo.anomalyTable(c)
                 establishments = repo.establishmentEntries()
+                statuses = repo.establishmentStatuses()
                 edits = 0
             } catch (e: Exception) { error = e.message ?: "Lecture impossible" }
         }
@@ -192,7 +194,7 @@ fun ResultDetailScreen(mainVm: MainViewModel, nav: NavHostController, id: Long) 
                     }
                     tab == 1 -> vm.anomalies?.let { t -> if (t.rows.isEmpty()) EmptyState(Icons.Default.CheckCircle, "Aucune anomalie", "") else DataTable(t.headers, t.rows, Modifier.fillMaxSize()) }
                     tab == 2 -> StatsTab(vm.cols, rows)
-                    tab == 3 -> FollowUpTab(vm.cols, rows, vm.establishments, nav, comp.name)
+                    tab == 3 -> FollowUpTab(vm.cols, rows, vm.establishments, vm.statuses, nav, comp.name)
                     else -> VersionsTab(comp, mainVm) { newId -> vm.load(newId, force = true); tab = 0 }
                 }
             }
@@ -286,7 +288,7 @@ private fun StatsTab(cols: List<ColumnDef>, rows: List<List<TypedValue>>) {
 
 // ---------------------------------------------------------------------------- Suivi des envois
 @Composable
-private fun FollowUpTab(cols: List<ColumnDef>, rows: List<List<TypedValue>>, establishments: List<String>, nav: NavHostController, title: String) {
+private fun FollowUpTab(cols: List<ColumnDef>, rows: List<List<TypedValue>>, establishments: List<String>, statuses: Map<String, String>, nav: NavHostController, title: String) {
     val context = LocalContext.current
     if (establishments.isEmpty()) {
         EmptyState(Icons.Default.School, "Aucun établissement enregistré", "Ajoutez ou importez la liste des établissements attendus pour voir qui a envoyé ses données et qui manque.") {
@@ -312,27 +314,41 @@ private fun FollowUpTab(cols: List<ColumnDef>, rows: List<List<TypedValue>>, est
         }
         m to unknown
     }
-    val received = canon.filter { (counts.first[it] ?: 0) > 0 }
-    val missing = canon.filter { (counts.first[it] ?: 0) == 0 }
+    var statusFilter by remember { mutableStateOf<String?>(null) }
+    val scope = canon.filter { statusFilter == null || statuses[it] == statusFilter }
+    val received = scope.filter { (counts.first[it] ?: 0) > 0 }
+    val missing = scope.filter { (counts.first[it] ?: 0) == 0 }
+    fun withStatus(n: String) = statuses[n]?.let { "$n ($it)" } ?: n
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             SelectBox("Colonne de l'établissement", cols.indices.toList(), col, { cols[it].name }, { col = it })
+            if (statuses.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(statusFilter == null, { statusFilter = null }, label = { Text("Tous") })
+                    listOf("Public", "Privé").forEach { st ->
+                        val total = canon.count { statuses[it] == st }
+                        val sent = canon.count { statuses[it] == st && (counts.first[it] ?: 0) > 0 }
+                        FilterChip(statusFilter == st, { statusFilter = if (statusFilter == st) null else st }, label = { Text("$st $sent/$total") })
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatCard("Ont envoyé", "${received.size} / ${canon.size}", Icons.Default.CheckCircle, Modifier.weight(1f))
+                StatCard("Ont envoyé", "${received.size} / ${scope.size}", Icons.Default.CheckCircle, Modifier.weight(1f))
                 StatCard("Manquent", missing.size.toString(), Icons.Default.HourglassTop, Modifier.weight(1f), MaterialTheme.colorScheme.tertiary)
             }
             if (missing.isNotEmpty()) OutlinedButton(onClick = {
-                val txt = "$title — établissements n'ayant pas encore envoyé leur liste (${missing.size}) :\n" + missing.joinToString("\n") { "• $it" }
+                val txt = "$title — établissements" + (statusFilter?.let { " ${it.lowercase()}s" } ?: "") + " n'ayant pas encore envoyé leur liste (${missing.size}) :\n" + missing.joinToString("\n") { "• " + withStatus(it) }
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, txt), "Envoyer la liste des manquants"))
             }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(6.dp)); Text("Envoyer la liste des manquants (WhatsApp…)") }
         }
         if (missing.isNotEmpty()) {
             item { Text("Manquent (${missing.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(top = 8.dp)) }
-            items(missing) { Text("• $it") }
+            items(missing) { Text("• " + withStatus(it)) }
         }
         item { Text("Ont envoyé (${received.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
-        items(received) { Text("• $it — ${counts.first[it]} ligne(s)") }
+        items(received) { Text("• " + withStatus(it) + " — ${counts.first[it]} ligne(s)") }
         if (counts.second.isNotEmpty()) {
             item {
                 Text("Non reconnus (${counts.second.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))

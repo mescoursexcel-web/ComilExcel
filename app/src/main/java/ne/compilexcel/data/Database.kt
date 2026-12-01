@@ -111,6 +111,8 @@ data class EstablishmentEntity(
     val name: String,
     /** Autres écritures, séparées par des virgules. */
     val aliases: String = "",
+    /** « Public » ou « Privé » (vide si non renseigné). */
+    @ColumnInfo(defaultValue = "") val status: String = "",
 ) {
     /** Forme utilisée par les listes du modèle : « Nom = alias1, alias2 ». */
     fun asListEntry(): String = if (aliases.isBlank()) name else "$name = $aliases"
@@ -215,7 +217,7 @@ interface AppDao {
 @Database(
     entities = [ImportedFile::class, TemplateEntity::class, MappingEntity::class, CompilationEntity::class,
         HistoryEntity::class, EstablishmentEntity::class, WatchedFolder::class, SeenDocument::class],
-    version = 2, exportSchema = false,
+    version = 3, exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): AppDao
@@ -223,7 +225,17 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             // La version 1 n'a jamais pu être mise à jour sans désinstaller (signature) : pas de données à migrer.
-            Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME).fallbackToDestructiveMigrationFrom(1).build()
+            Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
+                .addMigrations(MIGRATION_2_3)
+                .fallbackToDestructiveMigrationFrom(1)
+                .build()
+
+        /** v3 : statut Public / Privé des établissements. Les données existantes sont conservées. */
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE establishments ADD COLUMN status TEXT NOT NULL DEFAULT ''")
+            }
+        }
 
         const val DB_NAME = "compilexcel.db"
     }

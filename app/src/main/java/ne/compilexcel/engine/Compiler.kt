@@ -184,6 +184,10 @@ object Compiler {
                 AutoFill.NOM_FICHIER ->
                     if (col.type == ColumnType.LISTE && col.listValues.isNotEmpty()) TypeConverter.findInText(fileName, col.listValues) ?: TypeConverter.fileLabel(fileName)
                     else TypeConverter.fileLabel(fileName)
+                // listValues contient « Public = établissement1, abréviation… » (préparé à partir du référentiel)
+                AutoFill.STATUT_ETABLISSEMENT -> from?.let { f ->
+                    TypeConverter.listAliases(col.listValues)[TypeConverter.compactKey(f)] ?: TypeConverter.findInText(f, col.listValues)
+                }
                 AutoFill.AUCUN -> null
             }
             if (text.isNullOrBlank()) continue

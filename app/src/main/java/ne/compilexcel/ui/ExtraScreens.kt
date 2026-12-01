@@ -65,8 +65,9 @@ fun EstablishmentsScreen(mainVm: MainViewModel, nav: NavHostController) {
             if (l.isEmpty()) mainVm.notify("Aucun établissement trouvé dans ce fichier") else preview = l
         }
     }
+    var statusFilter by remember { mutableStateOf<String?>(null) }
     val k = TypeConverter.key(query)
-    val visible = list.filter { k.isEmpty() || TypeConverter.key(it.name + " " + it.aliases).contains(k) }
+    val visible = list.filter { (k.isEmpty() || TypeConverter.key(it.name + " " + it.aliases).contains(k)) && (statusFilter == null || it.status == statusFilter) }
 
     BackScaffold(
         "Établissements (${list.size})", nav,
@@ -76,23 +77,35 @@ fun EstablishmentsScreen(mainVm: MainViewModel, nav: NavHostController) {
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Text(
-                    "Chaque établissement peut avoir des abréviations : « CES Diori Hamani » = « CES DH, Diori Hamani ». " +
+                    "Chaque établissement a un statut (Public ou Privé) et peut avoir des abréviations : « CES Diori Hamani » = « CES DH, Diori Hamani ». " +
                         "Dans un modèle, cochez « Utiliser la liste des établissements » sur la colonne Établissement : les abréviations seront remplacées par le nom complet. " +
                         "Le suivi des envois se trouve dans chaque résultat.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
                 SearchField(query, { query = it }, "Rechercher un établissement")
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(statusFilter == null, { statusFilter = null }, label = { Text("Tous (${list.size})") })
+                    STATUSES.forEach { st -> FilterChip(statusFilter == st, { statusFilter = if (statusFilter == st) null else st }, label = { Text("$st (${list.count { it.status == st }})") }) }
+                }
             }
             if (visible.isEmpty()) item {
                 EmptyState(Icons.Default.School, if (list.isEmpty()) "Aucun établissement" else "Aucun résultat",
-                    if (list.isEmpty()) "Ajoutez-les un par un, ou importez un fichier Excel contenant la liste (colonne du nom, et colonne « Abréviation » ou « Sigle » si elle existe)." else "")
+                    if (list.isEmpty()) "Ajoutez-les un par un, ou importez un fichier Excel contenant la liste : colonne du nom, et si elles existent, colonnes « Abréviation » (ou « Sigle ») et « Statut » (Public / Privé)." else "")
             }
             items(visible, key = { it.id }) { e ->
                 Card(onClick = { editing = e }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(e.name, style = MaterialTheme.typography.titleSmall)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(e.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false))
+                                Spacer(Modifier.width(6.dp))
+                                if (e.status.isNotBlank()) Tag(e.status,
+                                    if (e.status == "Privé") MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer,
+                                    if (e.status == "Privé") MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer)
+                                else Tag("Statut ?", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             if (e.aliases.isNotBlank()) Text("Aussi écrit : ${e.aliases}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { toDelete = e }) { Icon(Icons.Default.Delete, "Supprimer") }
@@ -105,6 +118,7 @@ fun EstablishmentsScreen(mainVm: MainViewModel, nav: NavHostController) {
     editing?.let { e ->
         var name by remember(e.id) { mutableStateOf(e.name) }
         var aliases by remember(e.id) { mutableStateOf(e.aliases) }
+        var status by remember(e.id) { mutableStateOf(e.status) }
         AlertDialog(
             onDismissRequest = { editing = null },
             title = { Text(if (e.id == 0L) "Nouvel établissement" else "Modifier l'établissement") },
@@ -113,13 +127,18 @@ fun EstablishmentsScreen(mainVm: MainViewModel, nav: NavHostController) {
                     OutlinedTextField(name, { name = it }, label = { Text("Nom complet") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(aliases, { aliases = it }, label = { Text("Abréviations et autres écritures") }, supportingText = { Text("Séparées par des virgules : CES DH, Diori Hamani") }, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    Text("Statut", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        STATUSES.forEach { st -> FilterChip(status == st, { status = if (status == st) "" else st }, label = { Text(st) }) }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = {
                     val dup = list.any { it.id != e.id && TypeConverter.compactKey(it.name) == TypeConverter.compactKey(name) }
                     if (dup) mainVm.notify("Cet établissement existe déjà")
-                    else { mainVm.run("Enregistrement…", { repo.saveEstablishment(e.copy(name = name, aliases = aliases)) }); editing = null }
+                    else { mainVm.run("Enregistrement…", { repo.saveEstablishment(e.copy(name = name, aliases = aliases, status = status)) }); editing = null }
                 }) { Text("Enregistrer") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Annuler") } },
@@ -136,9 +155,12 @@ fun EstablishmentsScreen(mainVm: MainViewModel, nav: NavHostController) {
             title = { Text("Importer ${l.size} établissement(s) ?") },
             text = {
                 Column {
-                    Text("$newOnes nouveau(x), ${l.size - newOnes} déjà dans la liste (leurs abréviations seront complétées).", style = MaterialTheme.typography.bodyMedium)
+                    Text("$newOnes nouveau(x), ${l.size - newOnes} déjà dans la liste (leurs abréviations et statut seront complétés).", style = MaterialTheme.typography.bodyMedium)
+                    val withStatus = l.count { it.status.isNotBlank() }
+                    Text(if (withStatus > 0) "Statut lu pour $withStatus établissement(s) : ${l.count { it.status == "Public" }} public(s), ${l.count { it.status == "Privé" }} privé(s)."
+                        else "Aucune colonne « Statut » (Public / Privé) trouvée : vous pourrez le renseigner ensuite.", style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(8.dp))
-                    l.take(12).forEach { Text("• ${it.name}" + (if (it.aliases.isNotBlank()) " (${it.aliases})" else "") + (if (it.exists) " — déjà présent" else ""), style = MaterialTheme.typography.bodySmall) }
+                    l.take(12).forEach { Text("• ${it.name}" + (if (it.aliases.isNotBlank()) " (${it.aliases})" else "") + (if (it.status.isNotBlank()) " · ${it.status}" else "") + (if (it.exists) " — déjà présent" else ""), style = MaterialTheme.typography.bodySmall) }
                     if (l.size > 12) Text("• … et ${l.size - 12} autre(s)", style = MaterialTheme.typography.bodySmall)
                 }
             },
@@ -147,6 +169,8 @@ fun EstablishmentsScreen(mainVm: MainViewModel, nav: NavHostController) {
         )
     }
 }
+
+private val STATUSES = listOf("Public", "Privé")
 
 // ============================================================================ Historique
 @Composable

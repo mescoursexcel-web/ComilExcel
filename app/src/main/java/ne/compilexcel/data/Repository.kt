@@ -405,11 +405,38 @@ class Repository(private val context: Context, val db: AppDatabase) {
     // ------------------------------------------------------------------ Établissements
     suspend fun establishmentEntries(): List<String> = dao.establishmentsNow().map { it.asListEntry() }
 
-    /** Remplace les listes liées au référentiel par son contenu actuel. */
+    /** Statut de chaque établissement (nom complet → Public / Privé). */
+    suspend fun establishmentStatuses(): Map<String, String> =
+        dao.establishmentsNow().filter { it.status.isNotBlank() }.associate { it.name to it.status }
+
+    /**
+     * Remplace les listes liées au référentiel par son contenu actuel, et prépare les colonnes
+     * « Statut de l'établissement » : « Public = établissement1, abréviation1, … ».
+     */
     suspend fun resolveColumns(cols: List<ColumnDef>): List<ColumnDef> {
-        if (cols.none { it.listRef == REF_ETABLISSEMENTS }) return cols
-        val entries = establishmentEntries()
-        return cols.map { if (it.listRef == REF_ETABLISSEMENTS && entries.isNotEmpty()) it.copy(type = ColumnType.LISTE, listValues = entries) else it }
+        if (cols.none { it.listRef == REF_ETABLISSEMENTS || it.auto == AutoFill.STATUT_ETABLISSEMENT }) return cols
+        val all = dao.establishmentsNow()
+        val entries = all.map { it.asListEntry() }
+        val byStatus = all.filter { it.status.isNotBlank() }.groupBy { it.status }.map { (st, list) ->
+            st + " = " + list.flatMap { e -> listOf(e.name) + e.aliases.split(',').map { a -> a.trim() } }.filter { it.isNotEmpty() && !it.contains(',') }.joinToString(", ")
+        }
+        return cols.map {
+            when {
+                it.auto == AutoFill.STATUT_ETABLISSEMENT -> it.copy(type = ColumnType.LISTE, listValues = byStatus.ifEmpty { listOf("Public", "Privé") })
+                it.listRef == REF_ETABLISSEMENTS && entries.isNotEmpty() -> it.copy(type = ColumnType.LISTE, listValues = entries)
+                else -> it
+            }
+        }
+    }
+
+    /** « Public », « Privé » ou vide, à partir de ce qui est écrit dans un fichier. */
+    fun normalizeStatus(v: String): String {
+        val k = TypeConverter.key(v)
+        return when {
+            k.startsWith("priv") || k == "pr" || k.contains("prive") || k.contains("confessionnel") || k.contains("communautaire") -> "Privé"
+            k.startsWith("pub") || k == "pu" || k.contains("public") || k.contains("etat") -> "Public"
+            else -> ""
+        }
     }
 
     suspend fun saveEstablishment(e: EstablishmentEntity) {
@@ -422,7 +449,7 @@ class Repository(private val context: Context, val db: AppDatabase) {
         log("Établissements supprimés", "${ids.size} établissement(s)")
     }
 
-    data class EstablishmentImport(val name: String, val aliases: String, val exists: Boolean)
+    data class EstablishmentImport(val name: String, val aliases: String, val exists: Boolean, val status: String = "")
 
     /** Lit une liste d'établissements dans un fichier Excel/CSV (colonne du nom, et colonne d'abréviations si elle existe). */
     suspend fun readEstablishmentFile(uri: Uri): List<EstablishmentImport> {
@@ -431,13 +458,14 @@ class Repository(private val context: Context, val db: AppDatabase) {
         val nameCol = keys.indexOfFirst { k -> listOf("etablissement", "ecole", "structure", "college", "lycee", "denomination", "nom").any { k.contains(it) } }
             .takeIf { it >= 0 } ?: t.headers.indices.firstOrNull { i -> t.rows.take(20).count { t.cell(it, i) is RawValue.Text } >= 10.coerceAtMost(t.rows.size) } ?: 0
         val aliasCol = keys.indexOfFirst { k -> listOf("abrev", "sigle", "alias", "autre", "court", "abbr").any { k.contains(it) } }.takeIf { it >= 0 && it != nameCol }
+        val statusCol = keys.indexOfFirst { k -> listOf("statut", "secteur", "public", "prive", "ordre", "type").any { k.contains(it) } }.takeIf { it >= 0 && it != nameCol && it != aliasCol }
         val existing = dao.establishmentsNow().map { TypeConverter.compactKey(it.name) }.toSet()
         val seen = HashSet<String>()
         return t.rows.mapNotNull { r ->
             val name = TypeConverter.cleanSpaces(t.cell(r, nameCol).display())
             if (name.isEmpty() || !seen.add(TypeConverter.compactKey(name))) return@mapNotNull null
             val alias = aliasCol?.let { TypeConverter.cleanSpaces(t.cell(r, it).display()) } ?: ""
-            EstablishmentImport(name, alias, TypeConverter.compactKey(name) in existing)
+            EstablishmentImport(name, alias, TypeConverter.compactKey(name) in existing, statusCol?.let { normalizeStatus(t.cell(r, it).display()) } ?: "")
         }
     }
 
@@ -447,10 +475,10 @@ class Repository(private val context: Context, val db: AppDatabase) {
         var added = 0
         for (e in list) {
             val cur = current[TypeConverter.compactKey(e.name)]
-            if (cur == null) { saveEstablishment(EstablishmentEntity(name = e.name, aliases = e.aliases)); added++ }
-            else if (e.aliases.isNotBlank()) {
+            if (cur == null) { saveEstablishment(EstablishmentEntity(name = e.name, aliases = e.aliases, status = e.status)); added++ }
+            else if (e.aliases.isNotBlank() || e.status.isNotBlank()) {
                 val merged = (cur.aliases.split(',') + e.aliases.split(',')).map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { TypeConverter.compactKey(it) }
-                saveEstablishment(cur.copy(aliases = merged.joinToString(", ")))
+                saveEstablishment(cur.copy(aliases = merged.joinToString(", "), status = e.status.ifBlank { cur.status }))
             }
         }
         log("Établissements importés", "$added nouveau(x), ${list.size - added} déjà connu(s)")

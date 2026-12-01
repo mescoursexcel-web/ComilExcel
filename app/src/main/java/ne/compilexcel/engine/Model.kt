@@ -45,7 +45,8 @@ enum class AutoFill(val label: String, val needsSource: Boolean) {
     AUCUN("Aucun", false),
     STATUT_AGENT("Statut d'après le matricule (Permanent / Contractuel)", true),
     SEXE_TITRE("Sexe d'après le titre (Mme → F, M. → M)", true),
-    NOM_FICHIER("D'après le nom du fichier source", false);
+    NOM_FICHIER("D'après le nom du fichier source", false),
+    STATUT_ETABLISSEMENT("Statut de l'établissement (Public / Privé)", true);
 
     companion object {
         fun fromName(n: String?) = entries.firstOrNull { it.name == n } ?: AUCUN
