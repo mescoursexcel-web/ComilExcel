@@ -237,24 +237,41 @@ fun ResultDetailScreen(mainVm: MainViewModel, nav: NavHostController, id: Long) 
 // ---------------------------------------------------------------------------- Statistiques
 @Composable
 private fun StatsTab(cols: List<ColumnDef>, rows: List<List<TypedValue>>) {
-    val cats = remember(cols, rows) { Stats.categoricalColumns(cols, rows) }
-    var sel by remember(cats) { mutableStateOf(cats.firstOrNull()) }
-    var cross by remember(cats) { mutableStateOf<Int?>(null) }
-    if (cats.isEmpty()) { EmptyState(Icons.Default.BarChart, "Pas de statistiques", "Aucune colonne de catégories (liste, établissement, sexe…) dans ce modèle."); return }
+    // Toutes les colonnes de l'en-tête sont proposées ; les colonnes de catégories viennent en premier par défaut
+    val cats = remember(cols) { cols.indices.toList() }
+    val preferred = remember(cols, rows) { Stats.categoricalColumns(cols, rows).firstOrNull() ?: 0 }
+    var sel by remember(cols) { mutableStateOf<Int?>(preferred) }
+    var cross by remember(cols) { mutableStateOf<Int?>(null) }
+    if (cols.isEmpty()) { EmptyState(Icons.Default.BarChart, "Pas de statistiques", "Ce résultat n'a pas de colonnes."); return }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("${rows.size} ligne(s) au total", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
-            SelectBox("Compter par", cats, sel, { cols[it].name + if (cols[it].type == ColumnType.MATRICULE_AGENT) " (statut)" else "" }, { sel = it })
+            SelectBox("Compter par (toutes les colonnes)", cats, sel, { cols[it].name + if (cols[it].type == ColumnType.MATRICULE_AGENT) " (statut)" else "" }, { sel = it })
             Spacer(Modifier.height(6.dp))
             SelectBox("Croiser avec (facultatif)", listOf<Int?>(null) + cats.filter { it != sel }, cross, { if (it == null) "— Aucun —" else cols[it].name }, { cross = it }, placeholder = "— Aucun —")
         }
         val s = sel ?: return@LazyColumn
         val c = cross
+        val numeric = cols[s].type in setOf(ColumnType.ENTIER, ColumnType.DECIMAL, ColumnType.MONTANT)
+        if (numeric) {
+            val nums = rows.mapNotNull { (it.getOrElse(s) { TypedValue.Empty } as? TypedValue.Number)?.value }
+            if (nums.isNotEmpty()) item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Column(Modifier.padding(12.dp)) {
+                        fun f(d: Double) = if (d == Math.floor(d) && Math.abs(d) < 1e15) "%,d".format(d.toLong()).replace(',', ' ') else "%,.2f".format(d).replace(',', ' ')
+                        Text("« ${cols[s].name} » : ${nums.size} valeur(s) renseignée(s)", fontWeight = FontWeight.SemiBold)
+                        Text("Total : ${f(nums.sum())}   ·   Moyenne : ${f(nums.average())}")
+                        Text("Minimum : ${f(nums.min())}   ·   Maximum : ${f(nums.max())}")
+                    }
+                }
+            }
+        }
         if (c == null) {
             val block = Stats.counts(cols, rows, s)
             val max = block.entries.maxOfOrNull { it.second } ?: 1
-            items(block.entries) { (v, n) ->
+            item { Text("${block.entries.size} valeur(s) différente(s)" + if (block.entries.size > 200) " — les 200 plus fréquentes sont affichées" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(block.entries.take(200)) { (v, n) ->
                 Column {
                     Row { Text(v, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); Text("$n  (${"%.1f".format(n * 100.0 / block.total)} %)", fontWeight = FontWeight.SemiBold) }
                     Box(Modifier.fillMaxWidth().height(10.dp).background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)) {
@@ -282,7 +299,7 @@ private fun StatsTab(cols: List<ColumnDef>, rows: List<List<TypedValue>>) {
                 }
             }
         }
-        item { Text("L'export « Excel + statistiques » ajoute ces effectifs dans une deuxième feuille.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { Text("L'export « Excel + statistiques » ajoute une deuxième feuille avec les effectifs des colonnes de catégories (listes, établissement, sexe, statut…).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
