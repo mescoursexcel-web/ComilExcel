@@ -194,7 +194,7 @@ fun ResultDetailScreen(mainVm: MainViewModel, nav: NavHostController, id: Long) 
                     }
                     tab == 1 -> vm.anomalies?.let { t -> if (t.rows.isEmpty()) EmptyState(Icons.Default.CheckCircle, "Aucune anomalie", "") else DataTable(t.headers, t.rows, Modifier.fillMaxSize()) }
                     tab == 2 -> StatsTab(vm.cols, rows)
-                    tab == 3 -> FollowUpTab(vm.cols, rows, vm.establishments, vm.statuses, nav, comp.name)
+                    tab == 3 -> FollowUpTab(vm.cols, rows, nav, comp.name, mainVm)
                     else -> VersionsTab(comp, mainVm) { newId -> vm.load(newId, force = true); tab = 0 }
                 }
             }
@@ -305,8 +305,14 @@ private fun StatsTab(cols: List<ColumnDef>, rows: List<List<TypedValue>>) {
 
 // ---------------------------------------------------------------------------- Suivi des envois
 @Composable
-private fun FollowUpTab(cols: List<ColumnDef>, rows: List<List<TypedValue>>, establishments: List<String>, statuses: Map<String, String>, nav: NavHostController, title: String) {
+private fun FollowUpTab(cols: List<ColumnDef>, rows: List<List<TypedValue>>, nav: NavHostController, title: String, mainVm: MainViewModel) {
     val context = LocalContext.current
+    val app = context.applicationContext as Application
+    // Liste suivie en direct : une abréviation ajoutée dans l'écran Établissements est prise en compte tout de suite
+    val etabList by app.repo.establishments.collectAsStateWithLifecycle(emptyList())
+    val establishments = remember(etabList) { etabList.map { it.asListEntry() } }
+    val statuses = remember(etabList) { etabList.filter { it.status.isNotBlank() }.associate { it.name to it.status } }
+    var associate by remember { mutableStateOf<String?>(null) }
     if (establishments.isEmpty()) {
         EmptyState(Icons.Default.School, "Aucun établissement enregistré", "Ajoutez ou importez la liste des établissements attendus pour voir qui a envoyé ses données et qui manque.") {
             Button(onClick = { nav.navigate("establishments") }) { Text("Gérer les établissements") }
@@ -371,9 +377,39 @@ private fun FollowUpTab(cols: List<ColumnDef>, rows: List<List<TypedValue>>, est
                 Text("Non reconnus (${counts.second.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
                 Text("Ajoutez-les comme abréviation de l'établissement correspondant pour qu'ils soient reconnus.", style = MaterialTheme.typography.bodySmall)
             }
-            items(counts.second.entries.toList()) { (v, n) -> Text("• « $v » — $n ligne(s)") }
+            items(counts.second.entries.toList()) { (v, n) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("• « $v » — $n ligne(s)", Modifier.weight(1f))
+                    TextButton(onClick = { associate = v }) { Text("Associer") }
+                }
+            }
         }
     }
+    associate?.let { v ->
+        AssociateDialog(v, canon, onConfirm = { target ->
+            mainVm.run("Enregistrement…", { app.repo.addAlias(target, v) }) { mainVm.notify("« $v » est maintenant reconnu comme $target") }
+        }, onDismiss = { associate = null })
+    }
+}
+
+@Composable
+private fun AssociateDialog(value: String, canon: List<String>, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    // Propose l'établissement dont le nom ressemble le plus
+    val closest = remember(value, canon) { canon.maxByOrNull { Similarity.ratio(TypeConverter.compactKey(it), TypeConverter.compactKey(value)) } }
+    var target by remember(value) { mutableStateOf(closest) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Associer « $value »") },
+        text = {
+            Column {
+                Text("« $value » sera ajouté comme autre nom de l'établissement choisi, et reconnu dans toutes les compilations.", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                SelectBox("Établissement", canon, target, { it }, { target = it })
+            }
+        },
+        confirmButton = { TextButton(enabled = target != null, onClick = { target?.let(onConfirm); onDismiss() }) { Text("Associer") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+    )
 }
 
 // ---------------------------------------------------------------------------- Versions

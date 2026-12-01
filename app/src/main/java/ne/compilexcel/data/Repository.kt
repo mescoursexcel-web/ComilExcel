@@ -449,6 +449,14 @@ class Repository(private val context: Context, val db: AppDatabase) {
         if (clean.id == 0L) dao.insertEstablishment(clean) else dao.updateEstablishment(clean)
     }
 
+    /** Ajoute une autre écriture à un établissement (depuis le suivi des envois). */
+    suspend fun addAlias(establishmentName: String, alias: String) {
+        val e = dao.establishmentsNow().firstOrNull { it.name == establishmentName } ?: return
+        val list = (e.aliases.split(',') + alias).map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { TypeConverter.compactKey(it) }
+        saveEstablishment(e.copy(aliases = list.joinToString(", ")))
+        log("Abréviation ajoutée", "« $alias » → $establishmentName")
+    }
+
     suspend fun deleteEstablishments(ids: List<Long>) {
         dao.deleteEstablishments(ids)
         log("Établissements supprimés", "${ids.size} établissement(s)")

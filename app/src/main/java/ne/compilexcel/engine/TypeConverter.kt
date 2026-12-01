@@ -269,7 +269,16 @@ object TypeConverter {
     }
 
     /** Clé compacte : « H-G », « HG » et « h g » donnent la même clé. */
-    fun compactKey(s: String): String = key(s).replace(" ", "")
+    private val ROMAN_DIGITS = mapOf("i" to "1", "ii" to "2", "iii" to "3", "iv" to "4", "v" to "5", "vi" to "6", "vii" to "7", "viii" to "8", "ix" to "9", "x" to "10")
+
+    /**
+     * Clé compacte : « H-G », « HG » et « h g » donnent la même clé ; « Nord1 », « Nord 1 » et « Nord I » aussi
+     * (chiffres romains placés après un mot convertis en chiffres).
+     */
+    fun compactKey(s: String): String {
+        val words = key(s).split(' ').filter { it.isNotEmpty() }
+        return words.mapIndexed { i, w -> if (i > 0) ROMAN_DIGITS[w] ?: w else w }.joinToString("")
+    }
 
     /** Table des équivalences d'une liste : clé compacte → forme retenue. */
     fun listAliases(values: List<String>): Map<String, String> {
