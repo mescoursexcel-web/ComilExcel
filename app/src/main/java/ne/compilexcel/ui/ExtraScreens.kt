@@ -318,10 +318,20 @@ fun SettingsScreen(mainVm: MainViewModel, nav: NavHostController) {
     found?.let { docs ->
         AlertDialog(
             onDismissRequest = { found = null },
-            title = { Text("${docs.size} nouveau(x) fichier(s)") },
-            text = { Column { docs.take(10).forEach { Text("• ${it.name} (${it.folder.label})", style = MaterialTheme.typography.bodySmall) }; if (docs.size > 10) Text("• … et ${docs.size - 10} autre(s)") } },
-            confirmButton = { TextButton(onClick = { found = null; mainVm.run("Importation…", { repo.importFolderDocs(docs) }) { r -> mainVm.notify(r.summary()) } }) { Text("Tout importer") } },
-            dismissButton = { TextButton(onClick = { found = null; mainVm.run("…", { repo.markSeen(docs) }) }) { Text("Ignorer") } },
+            title = { Text("${docs.count { it.template != null }} fichier(s) correspondant à vos modèles") },
+            text = {
+                Column {
+                    docs.filter { it.template != null }.take(10).forEach { Text("• ${it.name} → ${it.template!!.name}", style = MaterialTheme.typography.bodySmall) }
+                    val others = docs.count { it.template == null }
+                    if (others > 0) Text("$others autre(s) fichier(s) Excel ne correspondent à aucun modèle : ils ne seront pas importés.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = docs.any { it.template != null }, onClick = {
+                    found = null; mainVm.run("Importation…", { repo.importFolderDocs(docs.filter { it.template != null }) }) { r -> mainVm.notify(r.summary()) }
+                }) { Text("Importer") }
+            },
+            dismissButton = { TextButton(onClick = { found = null }) { Text("Fermer") } },
         )
     }
 

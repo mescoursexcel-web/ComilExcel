@@ -26,7 +26,8 @@ class FolderWatchWorker(context: Context, params: WorkerParameters) : CoroutineW
 
     override suspend fun doWork(): Result {
         val repo = (applicationContext as CompilExcelApp).repo
-        val docs = runCatching { repo.scanFolders() }.getOrElse { return Result.success() }
+        // Seuls les fichiers qui correspondent à un modèle sont signalés
+        val docs = runCatching { repo.scanFolders().filter { it.template != null } }.getOrElse { return Result.success() }
         if (docs.isNotEmpty()) notify(applicationContext, docs.size)
         return Result.success()
     }
@@ -51,8 +52,8 @@ class FolderWatchWorker(context: Context, params: WorkerParameters) : CoroutineW
             )
             val n = NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("$count nouveau(x) fichier(s) Excel")
-                .setContentText("Dans vos dossiers surveillés. Touchez pour les importer.")
+                .setContentTitle("$count nouveau(x) fichier(s) à compiler")
+                .setContentText("Ils correspondent à vos modèles. Touchez pour les importer.")
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build()

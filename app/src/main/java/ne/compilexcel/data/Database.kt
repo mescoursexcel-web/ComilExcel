@@ -154,6 +154,7 @@ interface AppDao {
 
     // Modèles
     @Query("SELECT * FROM templates ORDER BY name COLLATE NOCASE") fun templates(): Flow<List<TemplateEntity>>
+    @Query("SELECT * FROM templates") suspend fun templatesNow(): List<TemplateEntity>
     @Query("SELECT * FROM templates WHERE id = :id") suspend fun template(id: Long): TemplateEntity?
     @Insert suspend fun insertTemplate(t: TemplateEntity): Long
     @Update suspend fun updateTemplate(t: TemplateEntity)

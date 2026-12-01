@@ -29,6 +29,7 @@ fun DashboardScreen(mainVm: MainViewModel, nav: NavHostController) {
     val importTemplate = rememberTemplateImportLauncher(mainVm, nav)
     var themeMenu by remember { mutableStateOf(false) }
     var newDocs by remember { mutableStateOf<List<ne.compilexcel.data.Repository.FolderDoc>>(emptyList()) }
+    var showOthers by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { newDocs = runCatching { app.repo.scanFolders() }.getOrDefault(emptyList()) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -76,18 +77,39 @@ fun DashboardScreen(mainVm: MainViewModel, nav: NavHostController) {
                 }
             }
 
-            // Nouveaux fichiers dans les dossiers surveillés
-            newDocs.takeIf { it.isNotEmpty() }?.let { docs ->
+            // Nouveaux fichiers dans les dossiers surveillés : seuls ceux qui correspondent à un modèle sont proposés
+            if (newDocs.isNotEmpty()) {
+                val matching = newDocs.filter { it.template != null }
+                val others = newDocs.filter { it.template == null }
+                val shown = if (showOthers) newDocs else matching
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                     Column(Modifier.padding(14.dp)) {
-                        Text("${docs.size} nouveau(x) fichier(s) Excel dans vos dossiers surveillés", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                        docs.take(5).forEach { Text("• ${it.name} (${it.folder.label})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer) }
-                        if (docs.size > 5) Text("• … et ${docs.size - 5} autre(s)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                            Button(onClick = {
-                                mainVm.run("Importation des nouveaux fichiers…", { app.repo.importFolderDocs(docs) }) { r -> mainVm.notify(r.summary()); newDocs = emptyList(); nav.goTab("files") }
-                            }) { Text("Tout importer") }
-                            OutlinedButton(onClick = { mainVm.run("…", { app.repo.markSeen(docs) }) { newDocs = emptyList() } }) { Text("Ignorer") }
+                        val fg = MaterialTheme.colorScheme.onTertiaryContainer
+                        Text(
+                            if (matching.isEmpty()) "Aucun nouveau fichier ne correspond à vos modèles"
+                            else "${matching.size} nouveau(x) fichier(s) à compiler",
+                            style = MaterialTheme.typography.titleMedium, color = fg,
+                        )
+                        // Regroupés par modèle reconnu
+                        shown.groupBy { it.template?.name ?: "Sans modèle correspondant" }.forEach { (tpl, docs) ->
+                            Text(tpl, style = MaterialTheme.typography.labelLarge, color = fg, modifier = Modifier.padding(top = 6.dp))
+                            docs.take(6).forEach { d ->
+                                Text("• ${d.name}" + (if (d.template != null) " (${(d.score * 100).toInt()} % des colonnes)" else "") + " — ${d.folder.label}",
+                                    style = MaterialTheme.typography.bodySmall, color = fg)
+                            }
+                            if (docs.size > 6) Text("• … et ${docs.size - 6} autre(s)", style = MaterialTheme.typography.bodySmall, color = fg)
+                        }
+                        if (others.isNotEmpty()) TextButton(onClick = { showOthers = !showOthers }) {
+                            Text(if (showOthers) "Masquer les fichiers sans modèle" else "${others.size} autre(s) fichier(s) Excel sans modèle correspondant : afficher")
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                            Button(enabled = shown.any { it.template != null } || showOthers, onClick = {
+                                val toImport = if (showOthers) newDocs else matching
+                                mainVm.run("Importation des nouveaux fichiers…", { app.repo.importFolderDocs(toImport) }) { r ->
+                                    mainVm.notify(r.summary()); newDocs = newDocs - toImport.toSet(); nav.goTab("files")
+                                }
+                            }) { Text(if (showOthers) "Tout importer" else "Importer") }
+                            OutlinedButton(onClick = { mainVm.run("…", { app.repo.markSeen(shown) }) { newDocs = newDocs - shown.toSet() } }) { Text("Ignorer") }
                         }
                     }
                 }

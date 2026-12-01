@@ -94,7 +94,12 @@ private fun SelectionStep(
         vm.mode == CompileViewModel.IncMode.RECOMPILER -> readable
         else -> readable.filter { it.id !in vm.baseFileIds }
     }
-    val shown = if (onlyPending && inc == null) pool.filter { it.status == FileStatus.EN_ATTENTE.name } else pool
+    // « Ce modèle » : fichiers reconnus à l'import comme correspondant au modèle choisi
+    val tplId = vm.template?.id
+    var onlyTemplate by remember(tplId) { mutableStateOf(tplId != null && pool.any { it.templateId == tplId && it.status == FileStatus.EN_ATTENTE.name }) }
+    val shown = pool
+        .let { l -> if (onlyPending && inc == null) l.filter { it.status == FileStatus.EN_ATTENTE.name } else l }
+        .let { l -> if (onlyTemplate && tplId != null) l.filter { it.templateId == tplId } else l }
     // Le modèle choisi peut avoir été modifié depuis : on le recharge
     LaunchedEffect(templates) { if (vm.base == null) vm.template?.let { cur -> templates.firstOrNull { it.id == cur.id }?.let { vm.chooseTemplate(it) } } }
 
@@ -127,9 +132,12 @@ private fun SelectionStep(
                     Text("Fichiers à compiler (${vm.selected.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     TextButton(onClick = { vm.selected = if (vm.selected.containsAll(shown.map { it.id })) vm.selected - shown.map { it.id }.toSet() else vm.selected + shown.map { it.id } }) { Text("Tout / rien") }
                 }
-                if (inc == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(onlyPending, { onlyPending = true }, label = { Text("En attente") })
-                    FilterChip(!onlyPending, { onlyPending = false }, label = { Text("Tous les fichiers") })
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (tplId != null) FilterChip(onlyTemplate, { onlyTemplate = !onlyTemplate }, label = { Text("Ce modèle (${pool.count { it.templateId == tplId }})") })
+                    if (inc == null) {
+                        FilterChip(onlyPending, { onlyPending = true }, label = { Text("En attente") })
+                        FilterChip(!onlyPending, { onlyPending = false }, label = { Text("Tous les fichiers") })
+                    }
                 }
             }
             if (shown.isEmpty()) item { EmptyState(Icons.Default.FolderOpen, "Aucun fichier", "Importez des fichiers depuis l'onglet Fichiers.") }
@@ -143,7 +151,8 @@ private fun SelectionStep(
                         Checkbox(checked, { vm.selected = if (it) vm.selected + f.id else vm.selected - f.id })
                         Column(Modifier.weight(1f)) {
                             Text(f.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${f.rowCount} ligne(s) · importé le ${formatDateTime(f.importedAt)}" + if (f.id in vm.baseFileIds) " · déjà dans la compilation" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${f.rowCount} ligne(s) · importé le ${formatDateTime(f.importedAt)}" + (if (f.id in vm.baseFileIds) " · déjà dans la compilation" else "") +
+                                (if (tplId != null && f.templateId == tplId) " · correspond au modèle" else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

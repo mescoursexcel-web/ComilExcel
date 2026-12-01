@@ -141,8 +141,12 @@ class Repository(private val context: Context, val db: AppDatabase) {
                 if (dao.fileByHash(hash) != null) { tmp.delete(); dup += name; continue }
                 val stored = File(importDir, "${UUID.randomUUID()}.$ext")
                 if (!tmp.renameTo(stored)) { tmp.copyTo(stored, overwrite = true); tmp.delete() }
+                var matched: Long? = null
                 val (rows, error) = try {
-                    Compiler.readTable(stored, name, XlsReader).rows.size to null
+                    val table = Compiler.readTable(stored, name, XlsReader)
+                    // Modèle associé d'office : celui dont les colonnes correspondent le mieux aux en-têtes du fichier
+                    matched = bestTemplate(table)?.first?.id
+                    table.rows.size to null
                 } catch (e: Exception) { 0 to (e.message ?: "Erreur de lecture") }
                 dao.insertFile(
                     ImportedFile(
@@ -150,6 +154,7 @@ class Repository(private val context: Context, val db: AppDatabase) {
                         sizeBytes = if (size >= 0) size else copied, rowCount = rows, sha256 = hash,
                         storedPath = stored.absolutePath,
                         status = if (error == null) FileStatus.EN_ATTENTE.name else FileStatus.ERREUR.name, error = error,
+                        templateId = matched,
                     )
                 )
                 if (error == null) ok += name else err += "$name : $error"
@@ -486,7 +491,48 @@ class Repository(private val context: Context, val db: AppDatabase) {
     }
 
     // ------------------------------------------------------------------ Dossiers surveillés
-    data class FolderDoc(val folder: WatchedFolder, val uri: Uri, val name: String, val size: Long, val key: String)
+    data class FolderDoc(
+        val folder: WatchedFolder, val uri: Uri, val name: String, val size: Long, val key: String,
+        /** Modèle reconnu d'après les en-têtes du fichier (null : aucun modèle ne correspond). */
+        val template: TemplateEntity? = null,
+        /** Part des colonnes du modèle retrouvées dans le fichier (0 à 1). */
+        val score: Double = 0.0,
+    )
+
+    /**
+     * Cherche le modèle qui correspond le mieux à un tableau : part des colonnes du modèle retrouvées
+     * dans les en-têtes (correspondances mémorisées comprises). Seuil : 60 % et au moins 2 colonnes.
+     */
+    suspend fun bestTemplate(table: SourceTable): Pair<TemplateEntity, Double>? {
+        var best: Pair<TemplateEntity, Double>? = null
+        for (t in dao.templatesNow()) {
+            val cols = t.columns
+            // Les colonnes calculées et la colonne N° ne comptent pas : elles n'ont pas à figurer dans le fichier
+            val considered = cols.indices.filter { cols[it].auto == AutoFill.AUCUN && !Compiler.isOrderColumn(cols[it]) }
+            if (considered.isEmpty()) continue
+            val m = ColumnMatcher.match(cols, table.headers, memoryFor(t.id))
+            val found = considered.count { m.matches[it].sourceIndex != null }
+            val score = found.toDouble() / considered.size
+            if (found >= minOf(2, considered.size) && score >= 0.6 && (best == null || score > best.second)) best = t to score
+        }
+        return best
+    }
+
+    /** Résultats de reconnaissance déjà calculés pendant cette session (pour ne pas relire les fichiers à chaque vérification). */
+    private val classified = HashMap<String, Pair<Long?, Double>>()
+
+    private suspend fun classify(doc: FolderDoc): FolderDoc {
+        val cached = classified[doc.key]
+        if (cached != null) return doc.copy(template = cached.first?.let { dao.template(it) }, score = cached.second)
+        val ext = doc.name.substringAfterLast('.', "").lowercase()
+        val tmp = File(context.cacheDir, "analyse_${UUID.randomUUID()}.$ext")
+        val result = try {
+            context.contentResolver.openInputStream(doc.uri)?.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+            bestTemplate(Compiler.readTable(tmp, doc.name, XlsReader))
+        } catch (e: Throwable) { null } finally { tmp.delete() }
+        classified[doc.key] = result?.first?.id to (result?.second ?: 0.0)
+        return doc.copy(template = result?.first, score = result?.second ?: 0.0)
+    }
 
     suspend fun addFolder(tree: Uri, label: String, source: FileSource) {
         context.contentResolver.takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -539,7 +585,8 @@ class Repository(private val context: Context, val db: AppDatabase) {
             }
             walk(rootId, 0)
         }
-        found.filter { dao.seen(it.key) == 0 }
+        // Chaque nouveau fichier est lu pour savoir à quel modèle il correspond
+        found.filter { dao.seen(it.key) == 0 }.map { classify(it) }.sortedByDescending { it.score }
     }
 
     suspend fun markSeen(docs: List<FolderDoc>) = docs.forEach { dao.markSeen(SeenDocument(it.key, System.currentTimeMillis())) }
