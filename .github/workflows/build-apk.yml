@@ -23,7 +23,10 @@ jobs:
         run: |
           if [ -n "$CX_KEYSTORE_B64" ]; then
             # Espaces et retours à la ligne ajoutés au collage sont retirés avant le décodage
-            if ! printf '%s' "$CX_KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/compilexcel.jks"; then
+            # Si tout le contenu du fichier a été collé, on garde seulement le long bloc de la clé
+            KEY=$(printf '%s' "$CX_KEYSTORE_B64" | tr -d ' \r\t' | grep -oE '[A-Za-z0-9+/=]{200,}' | head -n 1)
+            echo "Longueur de la clé lue : ${#KEY} caractères (attendu : 3532)"
+            if [ -z "$KEY" ] || ! printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/compilexcel.jks"; then
               echo "::error::Le secret CX_KEYSTORE_B64 est incomplet ou abîmé : recollez le texte du fichier cle-signature-CompilExcel.txt"
               exit 1
             fi
