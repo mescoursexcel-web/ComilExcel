@@ -88,23 +88,69 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
     var mode by mutableStateOf(IncMode.AJOUTER)
     private var existingRows: List<List<TypedValue>> = emptyList()
 
+    /** Compilations existantes faites avec le modèle choisi (dernière version de chacune). */
+    var candidates by mutableStateOf<List<ne.compilexcel.data.CompilationEntity>>(emptyList()); private set
+
     fun chooseTemplate(t: TemplateEntity) {
+        val changed = template?.id != t.id
+        if (changed && base != null) {
+            // Autre modèle : on se détache de la compilation de l'ancien modèle
+            base = null; baseFileIds = emptySet(); existingRows = emptyList(); mode = IncMode.AJOUTER; name = ""
+        }
         template = t
         if (name.isBlank()) name = "Compilation ${t.name}"
-        viewModelScope.launch { columns = repo.resolveColumns(t.columns) }
+        viewModelScope.launch {
+            columns = repo.resolveColumns(t.columns)
+            candidates = repo.latestCompilations().filter { it.templateId == t.id }
+            // Par défaut, les nouveaux fichiers s'ajoutent à la compilation existante la plus récente de ce modèle
+            if (changed) candidates.firstOrNull()?.let { attachTo(it.id) }
+        }
     }
 
-    /** Ouvre l'écran Compiler pour compléter une compilation existante. */
+    /**
+     * Rattache la compilation en cours à une compilation existante (null : nouvelle compilation).
+     * Le modèle et les fichiers déjà cochés sont conservés.
+     */
+    fun attachTo(baseId: Long?) {
+        viewModelScope.launch {
+            if (baseId == null) {
+                base = null; baseFileIds = emptySet(); existingRows = emptyList(); mode = IncMode.AJOUTER
+                template?.let { name = "Compilation ${it.name}" }
+                return@launch
+            }
+            val b = repo.compilation(baseId) ?: return@launch
+            base = b
+            baseFileIds = ne.compilexcel.data.Json.longsFrom(b.fileIdsJson).toSet()
+            mode = IncMode.AJOUTER
+            selected = selected - baseFileIds
+            name = b.name
+            existingRows = remap(b, columns)
+        }
+    }
+
+    /** Lignes d'une compilation existante, replacées dans les colonnes actuelles du modèle (par nom de colonne). */
+    private suspend fun remap(b: ne.compilexcel.data.CompilationEntity, cols: List<ColumnDef>): List<List<TypedValue>> {
+        val old = ne.compilexcel.data.Json.columnsFrom(b.columnsJson).map { it.name }
+        val rows = repo.compiledRows(b)
+        if (old == cols.map { it.name }) return rows
+        val idx = cols.map { c -> old.indexOf(c.name) }
+        return rows.map { r -> idx.map { i -> if (i >= 0) r.getOrElse(i) { TypedValue.Empty } else TypedValue.Empty } }
+    }
+
+    /** Ouvre l'écran Compiler pour compléter une compilation existante (bouton « Ajouter des fichiers » d'un résultat). */
     fun startIncremental(baseId: Long) {
         viewModelScope.launch {
             val b = repo.compilation(baseId) ?: return@launch
             reset()
             base = b
             baseFileIds = ne.compilexcel.data.Json.longsFrom(b.fileIdsJson).toSet()
-            template = b.templateId?.let { repo.template(it) } ?: TemplateEntity(id = b.templateId ?: 0, name = b.templateName, columnsJson = b.columnsJson, createdAt = 0, updatedAt = 0)
-            columns = repo.resolveColumns(ne.compilexcel.data.Json.columnsFrom(b.columnsJson))
+            // Le modèle actuel est utilisé s'il existe encore (il a pu recevoir de nouvelles colonnes)
+            val t = b.templateId?.let { repo.template(it) }
+            template = t ?: TemplateEntity(id = b.templateId ?: 0, name = b.templateName, columnsJson = b.columnsJson, createdAt = 0, updatedAt = 0)
+            columns = repo.resolveColumns(t?.columns ?: ne.compilexcel.data.Json.columnsFrom(b.columnsJson))
+            candidates = if (t != null) repo.latestCompilations().filter { it.templateId == t.id } else listOf(b)
             name = b.name
-            existingRows = repo.compiledRows(b)
+            existingRows = remap(b, columns)
         }
     }
 
@@ -116,6 +162,7 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
     fun reset() {
         step = 0; files = emptyList(); output = null; corrections = emptyMap(); removedRefs = emptySet(); ignored = emptySet(); readErrors = emptyList()
         selected = emptySet(); name = ""; template = null; base = null; baseFileIds = emptySet(); existingRows = emptyList(); mode = IncMode.AJOUTER
+        candidates = emptyList()
     }
 
     /** Étape 1 → 2 : lecture des fichiers et proposition des correspondances. */

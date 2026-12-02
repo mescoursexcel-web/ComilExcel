@@ -39,7 +39,7 @@ fun CompileScreen(mainVm: MainViewModel, nav: NavHostController) {
     Scaffold(
         topBar = {
             Column {
-                TopAppBar(title = { Text(if (vm.base != null) "Compléter une compilation" else "Compiler") }, actions = {
+                TopAppBar(title = { Text(if (vm.base != null) "Ajouter à une compilation" else "Compiler") }, actions = {
                     if (vm.step > 0) TextButton(onClick = { vm.reset() }) { Text("Recommencer") }
                 })
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -105,10 +105,19 @@ private fun SelectionStep(
 
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (inc == null && vm.template != null && vm.candidates.isNotEmpty()) item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Ce modèle a déjà ${vm.candidates.size} compilation(s)", style = MaterialTheme.typography.titleSmall)
+                        Text("Vous allez créer une compilation séparée. Pour ajouter les fichiers à une compilation existante :", style = MaterialTheme.typography.bodySmall)
+                        vm.candidates.forEach { c -> TextButton(onClick = { vm.attachTo(c.id) }) { Text("Ajouter à « ${c.name} » (v${c.version}, ${c.rowCount} lignes)") } }
+                    }
+                }
+            }
             if (inc != null) item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("Compléter « ${inc.name} » (version ${inc.version})", style = MaterialTheme.typography.titleMedium)
+                        Text("Ajout à « ${inc.name} » (version ${inc.version})", style = MaterialTheme.typography.titleMedium)
                         Text("Modèle : ${inc.templateName} · ${inc.rowCount} ligne(s) · ${vm.baseFileIds.size} fichier(s) déjà traité(s)", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -116,10 +125,15 @@ private fun SelectionStep(
                         }
                         Text(vm.mode.help, style = MaterialTheme.typography.bodySmall)
                         Text("La version actuelle est conservée : vous pourrez la restaurer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // Autres compilations du même modèle, ou compilation séparée
+                        vm.candidates.filter { it.id != inc.id }.forEach { c ->
+                            TextButton(onClick = { vm.attachTo(c.id) }) { Text("Ajouter plutôt à « ${c.name} » (v${c.version})") }
+                        }
+                        TextButton(onClick = { vm.attachTo(null) }) { Text("Créer plutôt une nouvelle compilation séparée") }
                     }
                 }
             }
-            if (inc == null) item {
+            item {
                 if (templates.isEmpty()) {
                     EmptyState(Icons.Default.ViewColumn, "Aucun modèle", "Créez ou importez d'abord un modèle.") {
                         Button(onClick = { nav.navigate("template/0") }) { Text("Créer un modèle") }
