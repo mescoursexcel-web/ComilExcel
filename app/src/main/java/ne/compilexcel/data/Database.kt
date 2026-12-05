@@ -126,6 +126,10 @@ data class WatchedFolder(
     val label: String,
     val source: String,
     val favorite: Boolean = false,
+    /** Modèle attendu dans ce dossier (null : tous les modèles). */
+    val templateId: Long? = null,
+    /** Seuls les fichiers modifiés à partir de cette date sont proposés (0 : pas de limite). */
+    @ColumnInfo(defaultValue = "0") val sinceMillis: Long = 0,
 )
 
 /** Documents déjà vus dans un dossier surveillé (pour ne proposer que les nouveaux). */
@@ -218,7 +222,7 @@ interface AppDao {
 @Database(
     entities = [ImportedFile::class, TemplateEntity::class, MappingEntity::class, CompilationEntity::class,
         HistoryEntity::class, EstablishmentEntity::class, WatchedFolder::class, SeenDocument::class],
-    version = 3, exportSchema = false,
+    version = 4, exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): AppDao
@@ -227,11 +231,19 @@ abstract class AppDatabase : RoomDatabase() {
         fun create(context: Context): AppDatabase =
             // La version 1 n'a jamais pu être mise à jour sans désinstaller (signature) : pas de données à migrer.
             Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
-                .addMigrations(MIGRATION_2_3)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                 .fallbackToDestructiveMigrationFrom(1)
                 .build()
 
         /** v3 : statut Public / Privé des établissements. Les données existantes sont conservées. */
+        /** v4 : modèle attendu et date de départ par dossier surveillé. */
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE watched_folders ADD COLUMN templateId INTEGER")
+                db.execSQL("ALTER TABLE watched_folders ADD COLUMN sinceMillis INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE establishments ADD COLUMN status TEXT NOT NULL DEFAULT ''")

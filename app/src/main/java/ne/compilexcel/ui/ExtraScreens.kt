@@ -10,6 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -213,6 +215,10 @@ fun SettingsScreen(mainVm: MainViewModel, nav: NavHostController) {
     var confirmRestore by remember { mutableStateOf<android.net.Uri?>(null) }
     var addFolder by remember { mutableStateOf(false) }
     var folderSource by remember { mutableStateOf(FileSource.WHATSAPP) }
+    var folderTemplate by remember { mutableStateOf<Long?>(null) }
+    var folderSince by remember { mutableLongStateOf(0L) }
+    var editFolder by remember { mutableStateOf<WatchedFolder?>(null) }
+    val templates by repo.templates.collectAsStateWithLifecycle(emptyList())
     var found by remember { mutableStateOf<List<Repository.FolderDoc>?>(null) }
 
     val backupSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -223,7 +229,7 @@ fun SettingsScreen(mainVm: MainViewModel, nav: NavHostController) {
     val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             val label = DocumentsContract.getTreeDocumentId(uri).substringAfterLast('/').substringAfterLast(':').ifBlank { folderSource.label }
-            mainVm.run("Ajout du dossier…", { repo.addFolder(uri, label, folderSource) }) {
+            mainVm.run("Ajout du dossier…", { repo.addFolder(uri, label, folderSource, folderTemplate, folderSince) }) {
                 mainVm.notify("Dossier « $label » surveillé")
                 if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -244,7 +250,11 @@ fun SettingsScreen(mainVm: MainViewModel, nav: NavHostController) {
                         Column(Modifier.weight(1f)) {
                             Text(f.label + if (f.favorite) "  ★" else "", style = MaterialTheme.typography.titleSmall)
                             Text("Provenance : ${FileSource.of(f.source).label}", style = MaterialTheme.typography.bodySmall)
+                            Text("Modèle : " + (templates.firstOrNull { it.id == f.templateId }?.name ?: "tous les modèles") +
+                                " · " + (if (f.sinceMillis > 0) "fichiers depuis le ${formatDay(f.sinceMillis)}" else "toutes les dates"),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        IconButton(onClick = { editFolder = f }) { Icon(Icons.Default.Edit, "Modèle et date") }
                         IconButton(onClick = { mainVm.run("…", { repo.updateFolder(f.copy(favorite = !f.favorite)) }) }) {
                             Icon(if (f.favorite) Icons.Default.Star else Icons.Default.StarBorder, "Dossier favori")
                         }
@@ -299,21 +309,31 @@ fun SettingsScreen(mainVm: MainViewModel, nav: NavHostController) {
         }
     }
 
-    if (addFolder) AlertDialog(
-        onDismissRequest = { addFolder = false },
-        title = { Text("Surveiller un dossier") },
-        text = {
-            Column {
-                Text("Provenance des fichiers de ce dossier :", style = MaterialTheme.typography.bodyMedium)
-                SelectBox("", FileSource.entries, folderSource, { it.label }, { folderSource = it })
-                Spacer(Modifier.height(6.dp))
-                Text(if (folderSource == FileSource.WHATSAPP) "Le sélecteur s'ouvrira sur « WhatsApp Documents » : appuyez sur « Utiliser ce dossier » puis « Autoriser »."
-                    else "Choisissez le dossier puis appuyez sur « Utiliser ce dossier » et « Autoriser ».", style = MaterialTheme.typography.bodySmall)
-            }
+    if (addFolder) FolderSettingsDialog(
+        title = "Surveiller un dossier", templates = templates,
+        source = folderSource, templateId = folderTemplate, since = folderSince,
+        help = if (folderSource == FileSource.WHATSAPP) "Le sélecteur s'ouvrira sur « WhatsApp Documents » : appuyez sur « Utiliser ce dossier » puis « Autoriser »."
+            else "Choisissez le dossier puis appuyez sur « Utiliser ce dossier » et « Autoriser ».",
+        confirmLabel = "Choisir le dossier",
+        onConfirm = { src, tpl, since ->
+            folderSource = src; folderTemplate = tpl; folderSince = since; addFolder = false
+            treePicker.launch(if (src == FileSource.WHATSAPP) WHATSAPP_TREE else null)
         },
-        confirmButton = { TextButton(onClick = { addFolder = false; treePicker.launch(if (folderSource == FileSource.WHATSAPP) WHATSAPP_TREE else null) }) { Text("Choisir le dossier") } },
-        dismissButton = { TextButton(onClick = { addFolder = false }) { Text("Annuler") } },
+        onDismiss = { addFolder = false },
     )
+    editFolder?.let { f ->
+        FolderSettingsDialog(
+            title = "Dossier « ${f.label} »", templates = templates,
+            source = FileSource.of(f.source), templateId = f.templateId, since = f.sinceMillis,
+            help = "Les fichiers déjà proposés ne le seront plus ; les réglages s'appliquent aux prochaines vérifications.",
+            confirmLabel = "Enregistrer",
+            onConfirm = { src, tpl, since ->
+                editFolder = null
+                mainVm.run("Enregistrement…", { repo.updateFolder(f.copy(source = src.name, templateId = tpl, sinceMillis = since)) }) { mainVm.notify("Réglages du dossier enregistrés") }
+            },
+            onDismiss = { editFolder = null },
+        )
+    }
 
     found?.let { docs ->
         AlertDialog(
@@ -349,5 +369,69 @@ fun SettingsScreen(mainVm: MainViewModel, nav: NavHostController) {
             },
             onDismiss = { confirmRestore = null },
         )
+    }
+}
+
+
+fun formatDay(ms: Long): String = SimpleDateFormat("dd/MM/yyyy", Locale.FRANCE).format(Date(ms))
+
+/** Provenance, modèle attendu et date de départ d'un dossier surveillé. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FolderSettingsDialog(
+    title: String, templates: List<TemplateEntity>, source: FileSource, templateId: Long?, since: Long,
+    help: String, confirmLabel: String, onConfirm: (FileSource, Long?, Long) -> Unit, onDismiss: () -> Unit,
+) {
+    var src by remember { mutableStateOf(source) }
+    var tpl by remember { mutableStateOf(templateId) }
+    var from by remember { mutableLongStateOf(since) }
+    var pickDate by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                SelectBox("Provenance des fichiers", FileSource.entries, src, { it.label }, { src = it })
+                Spacer(Modifier.height(8.dp))
+                SelectBox("Modèle attendu", listOf<Long?>(null) + templates.map { it.id }, tpl,
+                    { id -> if (id == null) "Tous les modèles" else templates.firstOrNull { it.id == id }?.name ?: "Modèle supprimé" }, { tpl = it },
+                    placeholder = "Tous les modèles")
+                Text(if (tpl == null) "Les fichiers correspondant à n'importe lequel de vos modèles sont proposés."
+                    else "Seuls les fichiers correspondant à ce modèle sont proposés.", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                Text("Importer les fichiers à partir du", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.CalendarMonth, null); Spacer(Modifier.width(6.dp))
+                        Text(if (from > 0) formatDay(from) else "Toutes les dates")
+                    }
+                    if (from > 0) TextButton(onClick = { from = 0 }) { Text("Effacer") }
+                }
+                Text("Date de réception ou de dernière modification du fichier.", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                Text(help, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(src, tpl, from) }) { Text(confirmLabel) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+    )
+    if (pickDate) {
+        // Le sélecteur travaille en UTC : on le convertit en début de journée locale
+        val zone = java.time.ZoneId.systemDefault()
+        val initial = if (from > 0) java.time.Instant.ofEpochMilli(from).atZone(zone).toLocalDate() else java.time.LocalDate.now()
+        val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
+        DatePickerDialog(
+            onDismissRequest = { pickDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { utc ->
+                        val day = java.time.Instant.ofEpochMilli(utc).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                        from = day.atStartOfDay(zone).toInstant().toEpochMilli()
+                    }
+                    pickDate = false
+                }) { Text("Valider") }
+            },
+            dismissButton = { TextButton(onClick = { pickDate = false }) { Text("Annuler") } },
+        ) { DatePicker(state = state) }
     }
 }

@@ -505,15 +505,16 @@ class Repository(private val context: Context, val db: AppDatabase) {
         val template: TemplateEntity? = null,
         /** Part des colonnes du modèle retrouvées dans le fichier (0 à 1). */
         val score: Double = 0.0,
+        val modifiedMillis: Long = 0,
     )
 
     /**
      * Cherche le modèle qui correspond le mieux à un tableau : part des colonnes du modèle retrouvées
      * dans les en-têtes (correspondances mémorisées comprises). Seuil : 60 % et au moins 2 colonnes.
      */
-    suspend fun bestTemplate(table: SourceTable): Pair<TemplateEntity, Double>? {
+    suspend fun bestTemplate(table: SourceTable, onlyTemplate: Long? = null): Pair<TemplateEntity, Double>? {
         var best: Pair<TemplateEntity, Double>? = null
-        for (t in dao.templatesNow()) {
+        for (t in dao.templatesNow().filter { onlyTemplate == null || it.id == onlyTemplate }) {
             val cols = t.columns
             // Les colonnes calculées et la colonne N° ne comptent pas : elles n'ont pas à figurer dans le fichier
             val considered = cols.indices.filter { cols[it].auto == AutoFill.AUCUN && !Compiler.isOrderColumn(cols[it]) }
@@ -530,21 +531,23 @@ class Repository(private val context: Context, val db: AppDatabase) {
     private val classified = HashMap<String, Pair<Long?, Double>>()
 
     private suspend fun classify(doc: FolderDoc): FolderDoc {
-        val cached = classified[doc.key]
+        val cacheKey = doc.key + "|" + (doc.folder.templateId ?: 0)
+        val cached = classified[cacheKey]
         if (cached != null) return doc.copy(template = cached.first?.let { dao.template(it) }, score = cached.second)
         val ext = doc.name.substringAfterLast('.', "").lowercase()
         val tmp = File(context.cacheDir, "analyse_${UUID.randomUUID()}.$ext")
         val result = try {
             context.contentResolver.openInputStream(doc.uri)?.use { i -> tmp.outputStream().use { i.copyTo(it) } }
-            bestTemplate(Compiler.readTable(tmp, doc.name, XlsReader))
+            // Dossier lié à un modèle : seul ce modèle est essayé
+            bestTemplate(Compiler.readTable(tmp, doc.name, XlsReader), doc.folder.templateId)
         } catch (e: Throwable) { null } finally { tmp.delete() }
-        classified[doc.key] = result?.first?.id to (result?.second ?: 0.0)
+        classified[cacheKey] = result?.first?.id to (result?.second ?: 0.0)
         return doc.copy(template = result?.first, score = result?.second ?: 0.0)
     }
 
-    suspend fun addFolder(tree: Uri, label: String, source: FileSource) {
+    suspend fun addFolder(tree: Uri, label: String, source: FileSource, templateId: Long? = null, sinceMillis: Long = 0) {
         context.contentResolver.takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        dao.insertFolder(WatchedFolder(uri = tree.toString(), label = label, source = source.name))
+        dao.insertFolder(WatchedFolder(uri = tree.toString(), label = label, source = source.name, templateId = templateId, sinceMillis = sinceMillis))
         log("Dossier surveillé ajouté", "$label (${source.label})")
     }
 
@@ -584,7 +587,9 @@ class Repository(private val context: Context, val db: AppDatabase) {
                             } else if (ext in setOf("xlsx", "xls", "csv", "xlsm")) {
                                 val size = if (c.isNull(3)) 0L else c.getLong(3)
                                 val modified = if (c.isNull(4)) 0L else c.getLong(4)
-                                found += FolderDoc(folder, android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id), name, size, "${folder.id}|$id|$modified|$size")
+                                // Date de départ du dossier : les fichiers plus anciens ne sont pas proposés
+                                if (folder.sinceMillis <= 0 || modified >= folder.sinceMillis)
+                                    found += FolderDoc(folder, android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id), name, size, "${folder.id}|$id|$modified|$size", modifiedMillis = modified)
                             }
                         }
                     }
