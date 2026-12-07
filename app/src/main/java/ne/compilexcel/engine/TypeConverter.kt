@@ -46,7 +46,8 @@ object TypeConverter {
 
     // ---------------------------------------------------------------- Nompropre
     fun properName(input: String): String {
-        val s = cleanSpaces(input)
+        // « Niamey. » → « Niamey » : ponctuation parasite en fin de cellule retirée
+        val s = cleanSpaces(input).trimEnd('.', ',', ';', ':').trim()
         if (s.isEmpty()) return s
         val allCaps = s == s.uppercase()
         val words = s.split(' ')
@@ -77,7 +78,8 @@ object TypeConverter {
             start = true
         }
         for (c in w) {
-            if (c == '-' || c == '\'' || c == '’') flushSegment(c) else { segment.append(c); start = false }
+            // « Bangou/tondibiah » → « Bangou/Tondibiah », « Ahepe (togo) » → « Ahepe (Togo) »
+            if (c == '-' || c == '\'' || c == '’' || c == '/' || c == '(' || c == ')') flushSegment(c) else { segment.append(c); start = false }
         }
         flushSegment(null)
         return sb.toString()
@@ -135,6 +137,40 @@ object TypeConverter {
         }
     }
 
+    /** « 00/00/0000 », « 0/0/0 », « --/--/---- » : date non renseignée. */
+    private val PLACEHOLDER = Regex("^[0\\s/.\\-_xX]*$")
+
+    /**
+     * Fautes de frappe courantes : lettre O ou o à la place du zéro (23/O1/2011), l ou I à la place du 1,
+     * séparateur doublé (08//08/2008) ou entouré d'espaces (12 / 05 / 2010).
+     */
+    fun repairDateText(t: String): String {
+        if (!t.any { it.isDigit() }) return t
+        val chars = t.toCharArray()
+        for (i in chars.indices) {
+            val prevDigitish = i > 0 && (chars[i - 1].isDigit() || chars[i - 1] in "/.-Oo")
+            val nextDigitish = i < chars.size - 1 && (chars[i + 1].isDigit() || chars[i + 1] in "/.-Oo")
+            if (!(prevDigitish || nextDigitish)) continue
+            when (chars[i]) { 'O', 'o' -> chars[i] = '0'; 'l', 'I' -> chars[i] = '1' }
+        }
+        return String(chars).replace(Regex("\\s*([/.\\-])\\s*"), "$1").replace(Regex("([/.\\-])\\1+"), "$1")
+    }
+
+    /** Date « jj/mm/aa…a » dont l'année n'a pas 4 chiffres (19/04/208, 28/11/20210). */
+    private val BAD_YEAR = Regex("^(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{3}|\\d{5,6})$")
+
+    /** Années à 4 chiffres plausibles obtenues en ajoutant un zéro oublié ou en retirant un chiffre en trop. */
+    fun yearCandidates(y: String, maxYear: Int = LocalDate.now().year): List<Int> {
+        val out = LinkedHashSet<Int>()
+        // Le chiffre oublié est presque toujours un zéro : 208 → 2008, 209 → 2009
+        if (y.length == 3) for (pos in 0..3) out += (y.substring(0, pos) + '0' + y.substring(pos)).toInt()
+        if (y.length == 5) for (pos in y.indices) out += y.removeRange(pos, pos + 1).toInt()
+        return out.filter { it in 1900..maxYear }.sorted()
+    }
+
+    /** Date de naissance : colonne dont le nom contient « naissance » ou « né(e) le ». */
+    fun isBirthColumn(name: String): Boolean = key(name).let { it.contains("naissance") || it.startsWith("ne le") || it.startsWith("nee le") }
+
     private fun safeDate(y: Int, m: Int, d: Int): LocalDate? =
         if (y !in 1900..2100) null else runCatching { LocalDate.of(y, m, d) }.getOrNull()
 
@@ -151,8 +187,32 @@ object TypeConverter {
             is RawValue.Text -> {}
         }
         val original = raw.value
-        val t = cleanDateText(original)
-        if (t.isEmpty()) return Conversion(TypedValue.Empty)
+        val cleaned = cleanDateText(original)
+        if (cleaned.isEmpty()) return Conversion(TypedValue.Empty)
+        if (PLACEHOLDER.matches(cleaned)) return Conversion(
+            TypedValue.Empty, AnomalyKind.VALEUR_VIDE, "Date non renseignée (« ${cleaned} ») : cellule laissée vide",
+        )
+        val t = repairDateText(cleaned)
+        if (t != cleaned) {
+            val c = parseDate(RawValue.Text(t), order, conflict)
+            if (c.value is TypedValue.DateValue && c.kind == null) return Conversion(
+                c.value, AnomalyKind.DATE_CORRIGEE, "Faute de frappe corrigée (lettre O, séparateur doublé…)", c.value.display(),
+            )
+            if (c.kind != AnomalyKind.DATE_INVALIDE) return c
+            return Conversion(TypedValue.Text(cleaned), c.kind, c.message, c.suggestion)
+        }
+        BAD_YEAR.matchEntire(t)?.let { m ->
+            val (a, b) = m.groupValues[1].toInt() to m.groupValues[2].toInt()
+            val (day, month) = if (order == DateOrder.MONTH_FIRST) b to a else a to b
+            val dates = yearCandidates(m.groupValues[3]).mapNotNull { safeDate(it, month, day) }
+            val suggestion = when (dates.size) {
+                0 -> null
+                1 -> DateFormats.format(dates[0])
+                else -> dates.joinToString(" ou ") { DateFormats.format(it) } + " ?"
+            }
+            return Conversion(TypedValue.Text(original.trim()), AnomalyKind.DATE_INVALIDE,
+                "L'année « ${m.groupValues[3]} » n'a pas 4 chiffres", suggestion)
+        }
         ISO.matchEntire(t)?.let { m ->
             val d = safeDate(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
             return if (d != null) Conversion(TypedValue.DateValue(d)) else invalidDate(original)
@@ -188,6 +248,29 @@ object TypeConverter {
             )
         }
         return invalidDate(original)
+    }
+
+    /**
+     * Dates lues correctement mais invraisemblables : année hors 1900–2100 (3010 au lieu de 2010),
+     * date de naissance dans le futur ou de plus de 100 ans.
+     */
+    fun checkPlausible(c: Conversion, raw: RawValue, birth: Boolean, today: LocalDate = LocalDate.now()): Conversion {
+        val d = (c.value as? TypedValue.DateValue)?.value ?: return c
+        if (c.kind != null && c.kind != AnomalyKind.DATE_CORRIGEE) return c
+        val shown = raw.display().trim().ifEmpty { DateFormats.format(d) }
+        val fixed = fixCentury(d, today, birth)
+        if (d.year !in 1900..2100) return Conversion(c.value, AnomalyKind.DATE_INVALIDE, "Année impossible (${d.year})", fixed?.let(DateFormats::format))
+        if (birth && d.isAfter(today)) return Conversion(c.value, AnomalyKind.DATE_INVALIDE, "Date de naissance dans le futur ($shown)", fixed?.let(DateFormats::format))
+        if (birth && d.isBefore(today.minusYears(100))) return Conversion(c.value, AnomalyKind.DATE_INVALIDE, "Date de naissance de plus de 100 ans ($shown)", fixed?.let(DateFormats::format))
+        return c
+    }
+
+    /** 3010 → 2010, 1012 → 2012 : premier chiffre de l'année mal tapé, seulement si une seule correction est plausible. */
+    private fun fixCentury(d: LocalDate, today: LocalDate, birth: Boolean): LocalDate? {
+        val rest = d.year % 1000
+        val ok = listOf(1000 + rest, 2000 + rest).mapNotNull { y -> runCatching { d.withYear(y) }.getOrNull() }
+            .filter { it.year != d.year && it.year >= 1900 && (!birth || (!it.isAfter(today) && !it.isBefore(today.minusYears(100)))) && it.year <= 2100 }
+        return ok.singleOrNull()
     }
 
     private fun invalidDate(v: String, suggestion: String? = null) =
@@ -226,7 +309,7 @@ object TypeConverter {
         return when (col.type) {
             ColumnType.TEXTE -> Conversion(TypedValue.Text(cleanSpaces(raw.display())))
             ColumnType.NOMPROPRE -> Conversion(TypedValue.Text(properName(raw.display())))
-            ColumnType.DATE -> parseDate(raw, order, conflict)
+            ColumnType.DATE -> checkPlausible(parseDate(raw, order, conflict), raw, isBirthColumn(col.name))
             ColumnType.ENTIER -> {
                 val n = numberOf(raw, false)
                 when {
@@ -311,6 +394,15 @@ object TypeConverter {
     fun fileLabel(fileName: String): String =
         cleanSpaces(fileName.substringBeforeLast('.').removePrefix("Compilation_").replace('_', ' '))
 
+    private val PLACE_WORDS = setOf("etablissement", "ecole", "college", "lycee", "lieu", "localite", "village", "commune", "region",
+        "departement", "ville", "quartier", "structure", "inspection", "centre", "service", "pere", "mere", "tuteur", "parent", "fichier")
+
+    /** Colonne contenant le nom d'une personne (« Prénom et Nom », « Nom et prénoms »), pas d'un lieu ou d'un établissement. */
+    fun isPersonNameColumn(name: String): Boolean {
+        val words = key(name).split(' ').toSet()
+        return words.any { it in setOf("nom", "noms", "prenom", "prenoms") } && words.none { it in PLACE_WORDS }
+    }
+
     private val FEMALE_TITLES = setOf("mme", "madame", "mlle", "mademoiselle", "hadjia", "hadja", "hajia")
     private val MALE_TITLES = setOf("m", "mr", "monsieur", "elhadj", "elh", "el", "alhadji")
 
@@ -382,7 +474,7 @@ object TypeConverter {
             words.any { it in setOf("effectif", "nombre", "nb", "nbre", "age", "quantite", "qte", "rang") } -> return ColumnType.ENTIER
             words.any { it in setOf("moyenne", "note", "taux", "pourcentage", "coef", "coefficient") } -> return ColumnType.DECIMAL
             words.any { it in setOf("nom", "noms", "prenom", "prenoms", "etablissement", "ecole", "localite", "village", "commune", "region", "departement", "responsable", "directeur", "lieu", "ville", "quartier") } -> return ColumnType.NOMPROPRE
-            words.any { it in setOf("sexe", "genre", "statut", "classe", "niveau", "categorie", "type", "matiere", "discipline", "specialite", "grade", "corps") } -> return ColumnType.LISTE
+            words.any { it in setOf("sexe", "genre", "statut", "classe", "niveau", "categorie", "type", "matiere", "discipline", "specialite", "grade", "corps", "nationalite", "serie", "option", "regime") } -> return ColumnType.LISTE
         }
         val values = sample.filterNot { it.isBlank() }.take(50)
         if (values.isEmpty()) return ColumnType.TEXTE

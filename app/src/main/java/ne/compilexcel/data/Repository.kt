@@ -321,7 +321,7 @@ class Repository(private val context: Context, val db: AppDatabase) {
         val (data, anomalies) = newPaths()
         data.outputStream().use { XlsxWriter.write(listOf(SheetSpec(c.templateName, cols, rows)), it) }
         compFile(c.anomaliesPath).copyTo(anomalies)
-        val keys = cols.indices.filter { cols[it].duplicateKey }
+        val keys = Compiler.duplicateKeysOf(cols)
         val dups = Compiler.findDuplicates(rows.map { CompiledRow(it, 0, "", 0) }, keys).sumOf { it.rowIndices.size - 1 }
         val id = dao.insertCompilation(c.copy(id = 0, version = nextVersion(c.groupId), createdAt = System.currentTimeMillis(), rowCount = rows.size,
             duplicateCount = dups, dataPath = data.name, anomaliesPath = anomalies.name, label = label))

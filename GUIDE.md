@@ -49,12 +49,16 @@ Android minimum : 8.0 (API 26).
 
 | Type | Traitement |
 |---|---|
-| Nompropre | Majuscule à chaque mot ; accents, apostrophes et traits d'union gardés ; « de, du, la… » en minuscules ; sigles (CEG, CES) conservés |
-| Date (jj/mm/aaaa) | Reconnaît 2026-11-29, 29-11-2026, 29/11/2026, 29.11.2026, 29 novembre 2026 et les vraies dates Excel. Les dates impossibles sont signalées, les ordres jour/mois douteux sont soumis à l'utilisateur. Le fichier final contient de vraies dates Excel au format jj/mm/aaaa |
+| Nompropre | Majuscule à chaque mot (aussi après « / » et « ( ») ; point final retiré ; accents, apostrophes et traits d'union gardés ; « de, du, la… » en minuscules ; sigles (CEG, CES) conservés |
+| Date (jj/mm/aaaa) | Reconnaît 2026-11-29, 29-11-2026, 29/11/2026, 29.11.2026, 29 novembre 2026 et les vraies dates Excel. Les dates impossibles sont signalées, les ordres jour/mois douteux sont soumis à l'utilisateur. Fautes de frappe corrigées et signalées (23/O1/2011, 08//08/2008) ; « 00/00/0000 » laissé vide ; année à 3 ou 5 chiffres (19/04/208) : correction proposée ; année impossible (3010) ou date de naissance dans le futur : signalée. Le fichier final contient de vraies dates Excel au format jj/mm/aaaa |
 | Nombre entier / décimal | Virgule décimale et espaces de milliers acceptés |
 | Montant | Comme décimal ; « FCFA », « F », « XOF », « € » retirés |
 | Téléphone, Matricule | Gardés en texte : les zéros initiaux sont conservés |
 | Liste déroulante | La valeur doit figurer dans la liste ; la valeur la plus proche est proposée sinon |
+
+**Harmonisation après compilation** : dans les colonnes de texte, de liste et de noms de lieux ou d'établissements, les variantes d'une même valeur venues de fichiers différents (« Nigérienne », « Nigerienne », « Nigeriénne ») sont ramenées à la forme la plus fréquente. Les noms de personnes ne sont jamais modifiés.
+
+**Doublons** : si aucun critère n'est coché dans le modèle, la colonne du nom de la personne (« Prénom et Nom ») sert de critère. Les lignes d'un canevas prénumérotées mais sans nom sont retirées.
 | Booléen | oui/non, o/n, vrai/faux, 1/0, x → Oui / Non |
 
 Fichier Excel produit : en-têtes en gras sur fond vert, première ligne figée, filtres activés, largeur des colonnes ajustée.

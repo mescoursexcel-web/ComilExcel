@@ -111,6 +111,7 @@ sealed interface TypedValue {
 enum class AnomalyKind(val label: String) {
     DATE_INVALIDE("Date invalide"),
     DATE_AMBIGUE("Date ambiguë"),
+    DATE_CORRIGEE("Date corrigée automatiquement"),
     OBLIGATOIRE_MANQUANTE("Colonne obligatoire manquante"),
     VALEUR_VIDE("Valeur vide"),
     FORMAT_INCORRECT("Format incorrect"),

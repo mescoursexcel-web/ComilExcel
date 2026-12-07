@@ -263,7 +263,7 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             progress = 0f; progressLabel = "Contrôle des données…"
             try {
-                val keys = columns.indices.filter { columns[it].duplicateKey }
+                val keys = Compiler.duplicateKeysOf(columns)
                 val out = withContext(Dispatchers.Default) {
                     val compiled = Compiler.compile(columns, plans(), corrections, keys) { d, t -> progress = d.toFloat() / t }
                     val raw = if (base != null && mode == IncMode.AJOUTER) Compiler.mergeWithExisting(columns, existingRows, compiled, keys) else compiled

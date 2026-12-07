@@ -350,7 +350,7 @@ private fun ReviewStep(vm: CompileViewModel, mainVm: MainViewModel, nav: NavHost
             if (out.duplicates.isNotEmpty()) {
                 item {
                     Text("Doublons potentiels (${out.duplicates.size} groupe(s))", style = MaterialTheme.typography.titleMedium)
-                    Text("Critères : " + out.columns.filter { it.duplicateKey }.joinToString(" + ") { it.name } + ". Cochez les lignes à retirer, rien n'est supprimé sans votre validation.",
+                    Text("Critères : " + Compiler.duplicateKeysOf(out.columns).joinToString(" + ") { out.columns[it].name } + ". Cochez les lignes à retirer, rien n'est supprimé sans votre validation.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(out.duplicates.take(200), key = { "d" + it.key }) { g ->

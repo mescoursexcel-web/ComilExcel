@@ -83,7 +83,7 @@ object Compiler {
         template: List<ColumnDef>,
         plans: List<FilePlan>,
         corrections: Map<CellRef, String> = emptyMap(),
-        duplicateKeys: List<Int> = template.indices.filter { template[it].duplicateKey },
+        duplicateKeys: List<Int> = duplicateKeysOf(template),
         progress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): CompilationOutput {
         val rows = ArrayList<CompiledRow>()
@@ -136,7 +136,8 @@ object Compiler {
                     }
                     val conv = TypeConverter.convert(raw, col, plan.dateOrders[ti] ?: DateOrder.DAY_FIRST, ti in plan.uncertainDates)
                     values += conv.value
-                    if (conv.value != TypedValue.Empty && col.auto == AutoFill.AUCUN) anyValue = true
+                    // Le N° d'ordre seul ne fait pas une ligne : les canevas sont souvent prénumérotés jusqu'en bas
+                    if (conv.value != TypedValue.Empty && col.auto == AutoFill.AUCUN && !isOrderColumn(col)) anyValue = true
                     if (conv.kind != null) rowAnomalies += Anomaly(fname, row.lineNumber, col.name, raw.display(), conv.kind, conv.message ?: conv.kind.label, conv.suggestion)
                     else if (col.required && conv.value == TypedValue.Empty && si != null)
                         rowAnomalies += Anomaly(fname, row.lineNumber, col.name, "", AnomalyKind.VALEUR_VIDE, "Valeur obligatoire manquante")
@@ -154,6 +155,7 @@ object Compiler {
 
     /** Renumérotation de la colonne N° et détection des doublons sur l'ensemble des lignes. */
     fun finish(template: List<ColumnDef>, rows: MutableList<CompiledRow>, anomalies: MutableList<Anomaly>, duplicateKeys: List<Int>, emptyRemoved: Int): CompilationOutput {
+        harmonize(template, rows)
         template.indices.filter { isOrderColumn(template[it]) }.forEach { ci ->
             rows.forEachIndexed { i, r -> rows[i] = r.copy(values = r.values.toMutableList().also { it[ci] = TypedValue.Number(i + 1.0) }) }
         }
@@ -171,6 +173,56 @@ object Compiler {
             }
         }
         return CompilationOutput(template, rows, anomalies, dups, emptyRemoved)
+    }
+
+    /** Colonnes harmonisées : texte libre, listes et noms de lieux ou d'établissements (pas les noms de personnes). */
+    fun isHarmonized(c: ColumnDef): Boolean = when (c.type) {
+        ColumnType.TEXTE, ColumnType.LISTE -> true
+        ColumnType.NOMPROPRE -> !TypeConverter.isPersonNameColumn(c.name)
+        else -> false
+    }
+
+    /**
+     * Uniformise les variantes d'une même valeur venues de fichiers différents :
+     * « Nigérienne », « Nigerienne », « Nigeriénne » et « NIGERIENNE » deviennent la forme la plus fréquente.
+     * Retourne le nombre de cellules modifiées.
+     */
+    fun harmonize(template: List<ColumnDef>, rows: MutableList<CompiledRow>): Int {
+        var changed = 0
+        for ((ci, col) in template.withIndex()) {
+            if (!isHarmonized(col)) continue
+            val counts = HashMap<String, HashMap<String, Int>>()
+            for (r in rows) {
+                val v = r.values.getOrNull(ci) as? TypedValue.Text ?: continue
+                val k = TypeConverter.compactKey(v.value)
+                if (k.isEmpty()) continue
+                counts.getOrPut(k) { HashMap() }.merge(v.value, 1, Int::plus)
+            }
+            val best = counts.filterValues { it.size > 1 }.mapValues { (_, forms) ->
+                // Forme la plus fréquente ; à égalité, celle qui porte des accents (Nigérienne plutôt que Nigerienne)
+                forms.entries.maxWith(compareBy<Map.Entry<String, Int>> { it.value }.thenBy { e -> e.key.count { it.code > 127 } }).key
+            }
+            if (best.isEmpty()) continue
+            rows.forEachIndexed { i, r ->
+                val v = r.values.getOrNull(ci) as? TypedValue.Text ?: return@forEachIndexed
+                val b = best[TypeConverter.compactKey(v.value)] ?: return@forEachIndexed
+                if (b != v.value) {
+                    rows[i] = r.copy(values = r.values.toMutableList().also { it[ci] = TypedValue.Text(b) })
+                    changed++
+                }
+            }
+        }
+        return changed
+    }
+
+    /**
+     * Critères de doublon : ceux cochés dans le modèle ; à défaut, la colonne du nom de la personne
+     * (« Prénom et Nom »), pour qu'un élève inscrit deux fois soit signalé.
+     */
+    fun duplicateKeysOf(template: List<ColumnDef>): List<Int> {
+        val chosen = template.indices.filter { template[it].duplicateKey }
+        if (chosen.isNotEmpty()) return chosen
+        return template.indices.filter { template[it].type == ColumnType.NOMPROPRE && TypeConverter.isPersonNameColumn(template[it].name) }.take(1)
     }
 
     /** Remplit les colonnes calculées restées vides. */
@@ -288,9 +340,14 @@ object Compiler {
     fun templateFromTable(t: SourceTable): List<ColumnDef> = t.headers.mapIndexed { i, h ->
         val sample = t.rows.take(200).map { t.cell(it, i) }
         val type = TypeConverter.guessType(h, sample)
-        val listValues = if (type == ColumnType.LISTE)
-            sample.filterNot { it.isBlank() }.map { TypeConverter.cleanSpaces(it.display()) }.distinctBy { TypeConverter.compactKey(it) }.take(40)
-        else emptyList()
-        ColumnDef(h, type, listValues = listValues)
+        val listValues = if (type == ColumnType.LISTE) {
+            // Toutes les lignes ; pour chaque valeur, la graphie la plus fréquente (accentuée à égalité)
+            t.rows.map { t.cell(it, i) }.filterNot { it.isBlank() }.map { TypeConverter.cleanSpaces(it.display()) }
+                .groupBy { TypeConverter.compactKey(it) }.values
+                .map { forms -> forms.groupingBy { it }.eachCount().entries.maxWith(compareBy<Map.Entry<String, Int>> { it.value }.thenBy { e -> e.key.count { it.code > 127 } }).key }
+                .take(40)
+        } else emptyList()
+        val person = type == ColumnType.NOMPROPRE && TypeConverter.isPersonNameColumn(h)
+        ColumnDef(h, type, required = person, duplicateKey = person, listValues = listValues)
     }
 }
