@@ -457,6 +457,25 @@ class Repository(private val context: Context, val db: AppDatabase) {
         log("Abréviation ajoutée", "« $alias » → $establishmentName")
     }
 
+    /**
+     * Ajoute un établissement non reconnu à la liste. [foundAs] (l'écriture lue dans le fichier) est gardée comme
+     * abréviation si elle diffère du nom officiel. Si le nom existe déjà, seule l'abréviation est ajoutée.
+     * Retourne le nom officiel retenu.
+     */
+    suspend fun addEstablishmentFrom(name: String, status: String, foundAs: String?): String {
+        val clean = TypeConverter.cleanSpaces(name)
+        val alias = foundAs?.let(TypeConverter::cleanSpaces)?.takeIf { it.isNotEmpty() && TypeConverter.compactKey(it) != TypeConverter.compactKey(clean) }
+        val existing = dao.establishmentsNow().firstOrNull { TypeConverter.compactKey(it.name) == TypeConverter.compactKey(clean) }
+        if (existing != null) {
+            if (alias != null) addAlias(existing.name, alias)
+            if (status.isNotBlank() && existing.status.isBlank()) saveEstablishment(existing.copy(status = status))
+            return existing.name
+        }
+        saveEstablishment(EstablishmentEntity(name = clean, aliases = alias.orEmpty(), status = status))
+        log("Établissement ajouté", clean + (alias?.let { " (lu « $it »)" } ?: ""))
+        return clean
+    }
+
     suspend fun deleteEstablishments(ids: List<Long>) {
         dao.deleteEstablishments(ids)
         log("Établissements supprimés", "${ids.size} établissement(s)")

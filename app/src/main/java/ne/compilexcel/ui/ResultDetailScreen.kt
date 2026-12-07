@@ -375,41 +375,24 @@ private fun FollowUpTab(cols: List<ColumnDef>, rows: List<List<TypedValue>>, nav
         if (counts.second.isNotEmpty()) {
             item {
                 Text("Non reconnus (${counts.second.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
-                Text("Ajoutez-les comme abréviation de l'établissement correspondant pour qu'ils soient reconnus.", style = MaterialTheme.typography.bodySmall)
+                Text("Associez-les à l'établissement correspondant, ou ajoutez-les à la liste s'ils n'y sont pas.", style = MaterialTheme.typography.bodySmall)
             }
             items(counts.second.entries.toList()) { (v, n) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("• « $v » — $n ligne(s)", Modifier.weight(1f))
-                    TextButton(onClick = { associate = v }) { Text("Associer") }
+                    TextButton(onClick = { associate = v }) { Text("Associer ou ajouter") }
                 }
             }
         }
     }
     associate?.let { v ->
-        AssociateDialog(v, canon, onConfirm = { target ->
-            mainVm.run("Enregistrement…", { app.repo.addAlias(target, v) }) { mainVm.notify("« $v » est maintenant reconnu comme $target") }
-        }, onDismiss = { associate = null })
+        UnknownEstablishmentDialog(
+            v, canon,
+            onAssociate = { target -> mainVm.run("Enregistrement…", { app.repo.addAlias(target, v) }) { mainVm.notify("« $v » est maintenant reconnu comme $target") } },
+            onAdd = { name, status -> mainVm.run("Enregistrement…", { app.repo.addEstablishmentFrom(name, status, v) }) { mainVm.notify("« $name » ajouté à la liste des établissements") } },
+            onDismiss = { associate = null },
+        )
     }
-}
-
-@Composable
-private fun AssociateDialog(value: String, canon: List<String>, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
-    // Propose l'établissement dont le nom ressemble le plus
-    val closest = remember(value, canon) { canon.maxByOrNull { Similarity.ratio(TypeConverter.compactKey(it), TypeConverter.compactKey(value)) } }
-    var target by remember(value) { mutableStateOf(closest) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Associer « $value »") },
-        text = {
-            Column {
-                Text("« $value » sera ajouté comme autre nom de l'établissement choisi, et reconnu dans toutes les compilations.", style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(8.dp))
-                SelectBox("Établissement", canon, target, { it }, { target = it })
-            }
-        },
-        confirmButton = { TextButton(enabled = target != null, onClick = { target?.let(onConfirm); onDismiss() }) { Text("Associer") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
-    )
 }
 
 // ---------------------------------------------------------------------------- Versions

@@ -183,6 +183,7 @@ private fun SelectionStep(
 private fun MappingStep(vm: CompileViewModel, mainVm: MainViewModel) {
     var addExtra by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var acceptAll by remember { mutableStateOf(false) }
+    var unknown by remember { mutableStateOf<String?>(null) }
     val cols = vm.columns
     val pending = vm.files.sumOf { it.pendingCount(cols.size) }
     Column(Modifier.fillMaxSize()) {
@@ -215,7 +216,7 @@ private fun MappingStep(vm: CompileViewModel, mainVm: MainViewModel) {
                     }
                 }
             }
-            vm.files.forEachIndexed { fi, st -> fileMappingCard(fi, st, cols, vm) { h -> addExtra = fi to h } }
+            vm.files.forEachIndexed { fi, st -> fileMappingCard(fi, st, cols, vm, { h -> addExtra = fi to h }, { v -> unknown = v }) }
         }
         BottomActions({ vm.step = 0 }, if (pending == 0) "Contrôler les données" else "Encore $pending point(s) à décider", vm.canReview() && vm.progress == null) { vm.review() }
     }
@@ -226,6 +227,14 @@ private fun MappingStep(vm: CompileViewModel, mainVm: MainViewModel) {
         onConfirm = { vm.acceptAll(); mainVm.notify("Propositions validées") },
         onDismiss = { acceptAll = false },
     )
+    unknown?.let { v ->
+        UnknownEstablishmentDialog(
+            v, vm.establishmentNames,
+            onAssociate = { target -> vm.associateEstablishment(v, target) { mainVm.notify(it) } },
+            onAdd = { name, status -> vm.addEstablishment(v, name, status) { mainVm.notify(it) } },
+            onDismiss = { unknown = null },
+        )
+    }
     addExtra?.let { (fi, h) ->
         ConfirmDialog(
             "Ajouter « $h » au modèle ?",
@@ -237,7 +246,7 @@ private fun MappingStep(vm: CompileViewModel, mainVm: MainViewModel) {
     }
 }
 
-private fun LazyListScope.fileMappingCard(fi: Int, st: FileState, cols: List<ColumnDef>, vm: CompileViewModel, onAddExtra: (String) -> Unit) {
+private fun LazyListScope.fileMappingCard(fi: Int, st: FileState, cols: List<ColumnDef>, vm: CompileViewModel, onAddExtra: (String) -> Unit, onUnknown: (String) -> Unit) {
     item(key = "f$fi") {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.padding(12.dp)) {
@@ -270,7 +279,7 @@ private fun LazyListScope.fileMappingCard(fi: Int, st: FileState, cols: List<Col
                             SelectBox("", options, st.mapping[ti], { o -> if (o == null) "— Absente du fichier —" else st.headers[o] }, { vm.setMapping(fi, ti, it) }, Modifier.weight(1f), placeholder = "— Absente du fichier —")
                             if (needs) { Spacer(Modifier.width(6.dp)); FilledTonalButton(onClick = { vm.confirm(fi, ti) }) { Text("Confirmer") } }
                         }
-                        if (ti == st.estColumn && st.establishmentAbsent()) EstablishmentField(fi, st, vm)
+                        if (ti == st.estColumn && st.establishmentAbsent()) EstablishmentField(fi, st, vm, onUnknown)
                         val det = st.analysis.dateDetections[ti]
                         if (c.type == ColumnType.DATE && det != null && st.mapping[ti] != null) {
                             val chosen = st.dateOrders[ti] ?: det.order
@@ -313,7 +322,7 @@ private fun LazyListScope.fileMappingCard(fi: Int, st: FileState, cols: List<Col
 
 /** Colonne Établissement absente : nom trouvé dans le fichier (modifiable) ou proposition demandée à l'utilisateur. */
 @Composable
-private fun EstablishmentField(fi: Int, st: FileState, vm: CompileViewModel) {
+private fun EstablishmentField(fi: Int, st: FileState, vm: CompileViewModel, onUnknown: (String) -> Unit) {
     val ti = st.estColumn ?: return
     val guess = st.analysis.establishment
     val current = st.fixedValues[ti].orEmpty()
@@ -345,6 +354,14 @@ private fun EstablishmentField(fi: Int, st: FileState, vm: CompileViewModel) {
             suggestions.forEach { s -> SuggestionChip(onClick = { text = s; vm.setEstablishment(fi, s) }, label = { Text(s) }) }
         }
         if (needed) TextButton(onClick = { vm.leaveEstablishmentEmpty(fi) }) { Text("Laisser vide") }
+        // Nom validé mais absent de la liste des établissements : l'associer ou l'ajouter
+        if (current.isNotBlank() && vm.establishmentCheckEnabled) {
+            val official = vm.recognizeEstablishment(current)
+            if (official == null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("« $current » n'est pas dans la liste des établissements.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { onUnknown(current) }) { Text("Associer ou ajouter") }
+            } else if (official != current) Text("Reconnu comme « $official ».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        }
     }
 }
 
@@ -357,6 +374,14 @@ private fun ReviewStep(vm: CompileViewModel, mainVm: MainViewModel, nav: NavHost
     var dupChecked by remember(out) { mutableStateOf(setOf<Int>()) }
     var confirmDupDelete by remember { mutableStateOf(false) }
     var limit by remember(kindFilter, out) { mutableIntStateOf(100) }
+    var unknown by remember { mutableStateOf<String?>(null) }
+    // Établissements des lignes compilées absents de la liste
+    val unknownEtabs = remember(out, vm.establishmentEntries) {
+        val ec = vm.establishmentColumn
+        if (ec == null || !vm.establishmentCheckEnabled) emptyList()
+        else out.rows.map { it.values.getOrNull(ec)?.display().orEmpty().trim() }.filter { it.isNotEmpty() && vm.recognizeEstablishment(it) == null }
+            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value }
+    }
     val active = out.anomalies.filter { vm.anomalyKey(it) !in vm.ignored }
     val byKind = active.groupingBy { it.kind }.eachCount()
     val list = out.anomalies.filter { (kindFilter == null || it.kind == kindFilter) && it.kind != AnomalyKind.DOUBLON_POTENTIEL }
@@ -381,6 +406,19 @@ private fun ReviewStep(vm: CompileViewModel, mainVm: MainViewModel, nav: NavHost
                         }
                         if (out.emptyRowsRemoved > 0) Text("${out.emptyRowsRemoved} ligne(s) entièrement vide(s) éliminée(s).", style = MaterialTheme.typography.bodySmall)
                         if (vm.corrections.isNotEmpty()) Text("${vm.corrections.size} correction(s) appliquée(s).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            if (unknownEtabs.isNotEmpty()) {
+                item {
+                    Text("Établissements non reconnus (${unknownEtabs.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+                    Text("Associez-les à un établissement de la liste s'il s'agit d'une autre écriture, sinon ajoutez-les à la liste.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                items(unknownEtabs, key = { "u" + it.first }) { (v, n) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("• « $v » — $n ligne(s)", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { unknown = v }) { Text("Associer ou ajouter") }
                     }
                 }
             }
@@ -460,6 +498,14 @@ private fun ReviewStep(vm: CompileViewModel, mainVm: MainViewModel, nav: NavHost
             label = "Nouvelle valeur (${a.fileName}, ligne ${a.lineNumber})", confirmLabel = "Appliquer",
             onConfirm = { v -> vm.correct(a, v); mainVm.notify("Correction appliquée") },
             onDismiss = { editing = null },
+        )
+    }
+    unknown?.let { v ->
+        UnknownEstablishmentDialog(
+            v, vm.establishmentNames,
+            onAssociate = { target -> vm.associateEstablishment(v, target) { mainVm.notify(it) } },
+            onAdd = { name, status -> vm.addEstablishment(v, name, status) { mainVm.notify(it) } },
+            onDismiss = { unknown = null },
         )
     }
     if (confirmDupDelete) ConfirmDialog(

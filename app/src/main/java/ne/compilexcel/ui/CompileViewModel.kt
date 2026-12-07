@@ -89,6 +89,59 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
     var progress by mutableStateOf<Float?>(null); private set
     var progressLabel by mutableStateOf(""); private set
 
+    /** Liste des établissements (« Nom = abréviations »), pour reconnaître les noms trouvés dans les fichiers. */
+    var establishmentEntries by mutableStateOf<List<String>>(emptyList()); private set
+    private var aliasIndex: Map<String, String> = emptyMap()
+
+    private suspend fun loadEstablishments() {
+        establishmentEntries = repo.establishmentEntries()
+        aliasIndex = TypeConverter.listAliases(establishmentEntries)
+    }
+
+    val establishmentNames: List<String> get() = establishmentEntries.map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }
+
+    /** Colonne Établissement du modèle. */
+    val establishmentColumn: Int? get() = EstablishmentDetector.column(columns)
+
+    /** Nom officiel d'un établissement de la liste (nom ou abréviation), ou null s'il n'est pas reconnu. */
+    fun recognizeEstablishment(v: String): String? {
+        if (v.isBlank()) return null
+        return aliasIndex[TypeConverter.compactKey(v)] ?: TypeConverter.findInText(v, establishmentEntries)
+    }
+
+    /** La reconnaissance n'a de sens que si une liste existe ou si la colonne y est rattachée. */
+    val establishmentCheckEnabled: Boolean
+        get() = establishmentEntries.isNotEmpty() || establishmentColumn?.let { columns[it].listRef == ne.compilexcel.data.Repository.REF_ETABLISSEMENTS } == true
+
+    /** Après un ajout ou une association : liste rechargée, modèle mis à jour, valeurs des fichiers remplacées par le nom officiel. */
+    private suspend fun afterEstablishmentChange(found: String, official: String) {
+        loadEstablishments()
+        // Les colonnes rattachées à la liste (et le statut public/privé) reprennent la liste à jour
+        columns = repo.resolveColumns(columns)
+        val k = TypeConverter.compactKey(found)
+        files = files.map { s ->
+            val ti = s.estColumn ?: return@map s
+            if (TypeConverter.compactKey(s.fixedValues[ti].orEmpty()) == k) s.copy(fixedValues = s.fixedValues + (ti to official)) else s
+        }
+        if (step == 2) review()
+    }
+
+    fun associateEstablishment(found: String, target: String, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            repo.addAlias(target, found)
+            afterEstablishmentChange(found, target)
+            onDone("« $found » est maintenant reconnu comme $target")
+        }
+    }
+
+    fun addEstablishment(found: String, name: String, status: String, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val official = repo.addEstablishmentFrom(name, status, found)
+            afterEstablishmentChange(found, official)
+            onDone("« $official » ajouté à la liste des établissements")
+        }
+    }
+
     fun anomalyKey(a: Anomaly) = "${a.fileName}|${a.lineNumber}|${a.column}|${a.kind}"
 
     // ---- Compilation incrémentale
@@ -187,6 +240,7 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             progress = 0f; progressLabel = "Lecture des fichiers…"
             try {
+                loadEstablishments()
                 val memory = repo.memoryFor(t.id)
                 val states = ArrayList<FileState>()
                 val errors = ArrayList<Anomaly>()
@@ -197,7 +251,9 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
                         val a = withContext(Dispatchers.Default) { Compiler.analyse(columns, SourceInput(f.id, f.displayName, table), memory) }
                         val plan = Compiler.defaultPlan(a)
                         states += FileState(f, a, plan.mapping, emptySet(), plan.dateOrders, emptySet(), emptyMap(),
-                            estColumn = EstablishmentDetector.column(columns), fixedValues = plan.fixedValues)
+                            estColumn = EstablishmentDetector.column(columns),
+                            // Abréviation trouvée dans le fichier : remplacée par le nom officiel de la liste
+                            fixedValues = plan.fixedValues.mapValues { (_, v) -> recognizeEstablishment(v) ?: v })
                     } catch (e: Exception) {
                         errors += Anomaly(f.displayName, null, null, null, AnomalyKind.ERREUR_LECTURE, e.message ?: "Lecture impossible")
                     }
@@ -235,7 +291,7 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
     /** Nom de l'établissement saisi ou corrigé par l'utilisateur pour un fichier. */
     fun setEstablishment(fi: Int, value: String) = update(fi) { s ->
         val ti = s.estColumn ?: return@update s
-        s.copy(fixedValues = s.fixedValues + (ti to value), estLeftEmpty = false)
+        s.copy(fixedValues = s.fixedValues + (ti to (recognizeEstablishment(value) ?: value)), estLeftEmpty = false)
     }
     fun leaveEstablishmentEmpty(fi: Int) = update(fi) { s ->
         val ti = s.estColumn ?: return@update s
@@ -247,7 +303,7 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
         val s = files.getOrNull(fi) ?: return emptyList()
         val col = s.estColumn?.let { columns.getOrNull(it) } ?: return emptyList()
         val ref = TypeConverter.key(typed.ifBlank { TypeConverter.fileLabel(s.file.displayName) })
-        return col.listCanonical.sortedByDescending { c ->
+        return (establishmentNames.ifEmpty { col.listCanonical }).sortedByDescending { c ->
             val k = TypeConverter.key(c)
             if (typed.isNotBlank() && k.contains(TypeConverter.key(typed))) 2.0 else Similarity.ratio(k, ref)
         }.take(5)
@@ -295,6 +351,20 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /**
+     * Colonne Établissement non rattachée à la liste du modèle : les abréviations reconnues
+     * sont tout de même remplacées par le nom officiel.
+     */
+    private fun canonicalEstablishments(out: CompilationOutput): CompilationOutput {
+        val ec = establishmentColumn ?: return out
+        if (establishmentEntries.isEmpty() || columns[ec].listRef == ne.compilexcel.data.Repository.REF_ETABLISSEMENTS) return out
+        return out.copy(rows = out.rows.map { r ->
+            val v = r.values.getOrNull(ec) as? TypedValue.Text ?: return@map r
+            val official = recognizeEstablishment(v.value)
+            if (official == null || official == v.value) r else r.copy(values = r.values.toMutableList().also { it[ec] = TypedValue.Text(official) })
+        })
+    }
+
     /** Étape 2 → 3 : compilation d'essai pour l'écran de contrôle. */
     fun review() {
         viewModelScope.launch {
@@ -307,7 +377,7 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
                     val toRemove = raw.rows.indices.filter { (raw.rows[it].fileId to raw.rows[it].lineNumber) in removedRefs }.toSet()
                     if (toRemove.isEmpty()) raw else Compiler.removeRows(raw, toRemove, keys)
                 }
-                output = out.copy(anomalies = readErrors + out.anomalies)
+                output = canonicalEstablishments(out).copy(anomalies = readErrors + out.anomalies)
                 step = 2
             } finally { progress = null }
         }

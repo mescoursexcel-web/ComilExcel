@@ -60,6 +60,8 @@ Android minimum : 8.0 (API 26).
 
 **Colonne Établissement absente d'un fichier** : l'application cherche le nom de l'établissement dans le titre au-dessus du tableau (« Établissement : CEG Tondibiah »), le nom de la feuille, le nom du fichier, puis le bas de page (« Le Directeur du CES… »). Si la liste des établissements est utilisée, les abréviations sont reconnues et la forme officielle est retenue. Le nom trouvé est rempli d'office sur toutes les lignes et reste modifiable à l'étape des correspondances. S'il est introuvable, l'application demande de le proposer (avec des suggestions tirées de la liste) ou de le laisser vide avant de continuer.
 
+**Établissement non reconnu** : un nom absent de la liste des établissements (trouvé dans un fichier, saisi, ou présent dans les lignes compilées) est signalé à l'étape des correspondances, à l'étape de contrôle et dans le suivi des envois. Le bouton « Associer ou ajouter » permet soit de l'associer à un établissement de la liste (il en devient une abréviation, reconnue dans toutes les compilations), soit de l'ajouter comme nouvel établissement avec son statut Public ou Privé ; l'écriture lue dans le fichier est alors gardée comme abréviation. Le contrôle est relancé aussitôt.
+
 **Doublons** : si aucun critère n'est coché dans le modèle, la colonne du nom de la personne (« Prénom et Nom ») sert de critère. Les lignes d'un canevas prénumérotées mais sans nom sont retirées.
 | Booléen | oui/non, o/n, vrai/faux, 1/0, x → Oui / Non |
 
