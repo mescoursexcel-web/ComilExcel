@@ -221,7 +221,7 @@ private fun MappingStep(vm: CompileViewModel, mainVm: MainViewModel) {
     }
     if (acceptAll) ConfirmDialog(
         "Tout valider ?",
-        "Les correspondances proposées seront confirmées, les dates ambiguës lues en jj/mm/aaaa et les colonnes supplémentaires ignorées. Vous pourrez vérifier le résultat à l'écran suivant.",
+        "Les correspondances proposées seront confirmées, les dates ambiguës lues en jj/mm/aaaa et les colonnes supplémentaires ignorées. L'établissement introuvable dans un fichier reste à indiquer. Vous pourrez vérifier le résultat à l'écran suivant.",
         confirmLabel = "Tout valider", destructive = false,
         onConfirm = { vm.acceptAll(); mainVm.notify("Propositions validées") },
         onDismiss = { acceptAll = false },
@@ -270,6 +270,7 @@ private fun LazyListScope.fileMappingCard(fi: Int, st: FileState, cols: List<Col
                             SelectBox("", options, st.mapping[ti], { o -> if (o == null) "— Absente du fichier —" else st.headers[o] }, { vm.setMapping(fi, ti, it) }, Modifier.weight(1f), placeholder = "— Absente du fichier —")
                             if (needs) { Spacer(Modifier.width(6.dp)); FilledTonalButton(onClick = { vm.confirm(fi, ti) }) { Text("Confirmer") } }
                         }
+                        if (ti == st.estColumn && st.establishmentAbsent()) EstablishmentField(fi, st, vm)
                         val det = st.analysis.dateDetections[ti]
                         if (c.type == ColumnType.DATE && det != null && st.mapping[ti] != null) {
                             val chosen = st.dateOrders[ti] ?: det.order
@@ -307,6 +308,43 @@ private fun LazyListScope.fileMappingCard(fi: Int, st: FileState, cols: List<Col
                 }
             }
         }
+    }
+}
+
+/** Colonne Établissement absente : nom trouvé dans le fichier (modifiable) ou proposition demandée à l'utilisateur. */
+@Composable
+private fun EstablishmentField(fi: Int, st: FileState, vm: CompileViewModel) {
+    val ti = st.estColumn ?: return
+    val guess = st.analysis.establishment
+    val current = st.fixedValues[ti].orEmpty()
+    val needed = st.establishmentNeeded()
+    Column(Modifier.padding(top = 6.dp)) {
+        Text(
+            when {
+                guess != null && current == guess.value -> "Rempli d'office : « ${guess.value} » trouvé dans le ${guess.source.label}" +
+                    if (guess.inList) "." else ". Vérifiez l'orthographe."
+                st.estLeftEmpty -> "Établissement laissé vide pour ce fichier."
+                current.isNotBlank() -> "Établissement indiqué : toutes les lignes de ce fichier le recevront."
+                else -> "Nom de l'établissement introuvable dans le fichier : proposez-le."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (needed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        var text by remember(fi, current) { mutableStateOf(current) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = text, onValueChange = { text = it }, singleLine = true,
+                label = { Text("Établissement de ce fichier") }, modifier = Modifier.weight(1f),
+                isError = needed,
+            )
+            Spacer(Modifier.width(6.dp))
+            FilledTonalButton(onClick = { vm.setEstablishment(fi, text.trim()) }, enabled = text.isNotBlank() && text.trim() != current) { Text("Valider") }
+        }
+        val suggestions = vm.establishmentSuggestions(fi, text).filter { it != current }
+        if (suggestions.isNotEmpty() && (needed || text != current)) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            suggestions.forEach { s -> SuggestionChip(onClick = { text = s; vm.setEstablishment(fi, s) }, label = { Text(s) }) }
+        }
+        if (needed) TextButton(onClick = { vm.leaveEstablishmentEmpty(fi) }) { Text("Laisser vide") }
     }
 }
 

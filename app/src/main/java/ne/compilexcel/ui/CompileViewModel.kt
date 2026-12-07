@@ -23,6 +23,12 @@ data class FileState(
     val dateChosen: Set<Int>,
     /** En-têtes supplémentaires : true = ajouté au modèle, false = ignoré, absent = pas encore décidé. */
     val extras: Map<String, Boolean>,
+    /** Colonne Établissement du modèle (null si le modèle n'en a pas). */
+    val estColumn: Int? = null,
+    /** Valeurs données à toutes les lignes pour une colonne absente (nom de l'établissement). */
+    val fixedValues: Map<Int, String> = emptyMap(),
+    /** L'utilisateur a choisi de laisser l'établissement vide. */
+    val estLeftEmpty: Boolean = false,
 ) {
     val headers get() = analysis.input.table.headers
 
@@ -42,14 +48,22 @@ data class FileState(
         return mapping[ti] == analysis.match.matches[ti].sourceIndex && !d.certain && ti !in dateChosen
     }
 
+    /** Colonne Établissement absente du fichier : à remplir d'office ou par l'utilisateur. */
+    fun establishmentAbsent(): Boolean = estColumn != null && mapping[estColumn] == null
+
+    /** Nom de l'établissement introuvable dans le fichier et pas encore proposé par l'utilisateur. */
+    fun establishmentNeeded(): Boolean = establishmentAbsent() && fixedValues[estColumn].isNullOrBlank() && !estLeftEmpty
+
     fun pendingCount(templateSize: Int) =
-        (0 until templateSize).count { needsConfirmation(it) || dateNeedsChoice(it) } + unusedHeaders().count { it !in extras }
+        (0 until templateSize).count { needsConfirmation(it) || dateNeedsChoice(it) } + unusedHeaders().count { it !in extras } +
+            (if (establishmentNeeded()) 1 else 0)
 
     /** Ce qui reste à décider pour ce fichier, en clair. */
     fun pendingItems(cols: List<ColumnDef>): List<String> = buildList {
         cols.indices.filter { needsConfirmation(it) }.forEach { add("confirmer la colonne « ${cols[it].name} » (${headers[mapping[it]!!]})") }
         cols.indices.filter { dateNeedsChoice(it) }.forEach { add("préciser l'ordre jour/mois des dates de « ${cols[it].name} »") }
         unusedHeaders().filter { it !in extras }.forEach { add("ignorer ou ajouter la colonne supplémentaire « $it »") }
+        if (establishmentNeeded()) add("indiquer l'établissement (son nom ne figure pas dans le fichier)")
     }
 
     fun unusedHeaders(): List<String> {
@@ -182,7 +196,8 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
                         val table = repo.readSource(f)
                         val a = withContext(Dispatchers.Default) { Compiler.analyse(columns, SourceInput(f.id, f.displayName, table), memory) }
                         val plan = Compiler.defaultPlan(a)
-                        states += FileState(f, a, plan.mapping, emptySet(), plan.dateOrders, emptySet(), emptyMap())
+                        states += FileState(f, a, plan.mapping, emptySet(), plan.dateOrders, emptySet(), emptyMap(),
+                            estColumn = EstablishmentDetector.column(columns), fixedValues = plan.fixedValues)
                     } catch (e: Exception) {
                         errors += Anomaly(f.displayName, null, null, null, AnomalyKind.ERREUR_LECTURE, e.message ?: "Lecture impossible")
                     }
@@ -217,6 +232,27 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun setDateOrder(fi: Int, ti: Int, o: DateOrder) = update(fi) { it.copy(dateOrders = it.dateOrders + (ti to o), dateChosen = it.dateChosen + ti) }
+    /** Nom de l'établissement saisi ou corrigé par l'utilisateur pour un fichier. */
+    fun setEstablishment(fi: Int, value: String) = update(fi) { s ->
+        val ti = s.estColumn ?: return@update s
+        s.copy(fixedValues = s.fixedValues + (ti to value), estLeftEmpty = false)
+    }
+    fun leaveEstablishmentEmpty(fi: Int) = update(fi) { s ->
+        val ti = s.estColumn ?: return@update s
+        s.copy(fixedValues = s.fixedValues - ti, estLeftEmpty = true)
+    }
+
+    /** Propositions de la liste des établissements, les plus proches du texte saisi ou du nom du fichier. */
+    fun establishmentSuggestions(fi: Int, typed: String): List<String> {
+        val s = files.getOrNull(fi) ?: return emptyList()
+        val col = s.estColumn?.let { columns.getOrNull(it) } ?: return emptyList()
+        val ref = TypeConverter.key(typed.ifBlank { TypeConverter.fileLabel(s.file.displayName) })
+        return col.listCanonical.sortedByDescending { c ->
+            val k = TypeConverter.key(c)
+            if (typed.isNotBlank() && k.contains(TypeConverter.key(typed))) 2.0 else Similarity.ratio(k, ref)
+        }.take(5)
+    }
+
     fun ignoreExtra(fi: Int, header: String) = update(fi) { it.copy(extras = it.extras + (header to false)) }
 
     /** Ajoute une colonne supplémentaire au modèle (après validation de l'utilisateur). */
@@ -255,6 +291,7 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
             dateOrders = s.dateOrders,
             uncertainDates = s.analysis.dateDetections.filter { (ti, d) -> d.conflict && ti !in s.dateChosen }.keys,
             ignoredExtras = s.unusedHeaders(),
+            fixedValues = s.fixedValues.filter { (ti, v) -> s.mapping[ti] == null && v.isNotBlank() },
         )
     }
 

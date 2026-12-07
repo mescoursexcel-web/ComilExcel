@@ -277,7 +277,10 @@ object TableExtractor {
         val lastUsed = (0 until width).lastOrNull { i -> headers[i].isNotEmpty() || sheet.rows.any { r -> r.lineNumber > header.lineNumber && !r.cells.getOrElse(i) { RawValue.Empty }.isBlank() } } ?: -1
         val finalHeaders = headers.take(lastUsed + 1).mapIndexed { i, h -> h.ifEmpty { "Colonne ${i + 1}" } }
         val data = sheet.rows.filter { it.lineNumber > header.lineNumber }
-        return SourceTable(sheet.name, header.lineNumber, finalHeaders, data)
+        val preamble = sheet.rows.filter { it.lineNumber < header.lineNumber }
+            .map { r -> r.cells.filterNot { it.isBlank() }.joinToString(" | ") { TypeConverter.cleanSpaces(it.display()) } }
+            .filter { it.isNotBlank() }
+        return SourceTable(sheet.name, header.lineNumber, finalHeaders, data, preamble)
     }
 
     /** Première feuille contenant des données. */

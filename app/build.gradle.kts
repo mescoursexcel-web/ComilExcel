@@ -13,8 +13,8 @@ android {
         applicationId = "ne.compilexcel"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.5.0"
+        versionCode = 11
+        versionName = "1.6.0"
     }
 
     // Clé de signature fixe, fournie par les secrets GitHub (jamais dans le dépôt) :

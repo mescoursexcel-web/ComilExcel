@@ -88,6 +88,8 @@ data class SourceTable(
     val headerLine: Int,
     val headers: List<String>,
     val rows: List<SourceRow>,
+    /** Textes des lignes situées au-dessus des en-têtes (titre, « Établissement : … »), une entrée par ligne. */
+    val preamble: List<String> = emptyList(),
 ) {
     fun cell(row: SourceRow, index: Int): RawValue = row.cells.getOrElse(index) { RawValue.Empty }
 }

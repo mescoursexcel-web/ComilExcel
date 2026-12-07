@@ -131,4 +131,46 @@ class EngineTest {
         assertEquals(listOf(1), Compiler.duplicateKeysOf(template))
         assertEquals(1, out.duplicateCount)
     }
+
+    @Test fun etablissementAbsent() {
+        val template = listOf(
+            ColumnDef("N° d'ordre", ColumnType.ENTIER),
+            ColumnDef("Prénom et Nom", ColumnType.NOMPROPRE),
+            ColumnDef("Établissement", ColumnType.NOMPROPRE),
+        )
+        assertEquals(2, EstablishmentDetector.column(template))
+        val rows = listOf(
+            SourceRow(5, listOf(RawValue.Number(1.0), RawValue.Text("Awa Ali"))),
+            SourceRow(6, listOf(RawValue.Number(2.0), RawValue.Text("Issa Ali"))),
+            SourceRow(7, listOf(RawValue.Number(3.0), RawValue.Empty)),
+        )
+        val headers = listOf("N° d'ordre", "Prénom et Nom")
+        fun run(t: SourceTable, file: String) = Compiler.analyse(template, SourceInput(1, file, t), emptyMap())
+
+        // Nom écrit dans le titre, au-dessus du tableau
+        val titre = run(SourceTable("Feuil1", 4, headers, rows, listOf("DREN/A/PL Niamey", "Établissement : | CEG Tondibiah", "Liste des candidats BEPC 2026")), "liste.xlsx")
+        assertEquals("CEG Tondibiah", titre.establishment?.value)
+        assertEquals(EstablishmentSource.TITRE, titre.establishment?.source)
+        val out = Compiler.compile(template, listOf(Compiler.defaultPlan(titre)))
+        assertEquals(listOf("CEG Tondibiah", "CEG Tondibiah"), out.rows.map { it.values[2].display() })
+        assertEquals(1, out.emptyRowsRemoved) // la ligne n° 3 sans nom reste vide malgré l'établissement
+        assertTrue(out.anomalies.none { it.kind == AnomalyKind.COLONNE_ABSENTE })
+
+        // Nom dans le nom du fichier
+        val fichier = run(SourceTable("Feuil1", 1, headers, rows), "Canevas_listes_candidats_BEPC_2026_CES_Diori_Hamani.xlsx")
+        assertEquals("CES Diori Hamani", fichier.establishment?.value)
+        assertEquals(EstablishmentSource.NOM_FICHIER, fichier.establishment?.source)
+
+        // Liste d'établissements avec abréviation : forme officielle retenue
+        val withList = template.toMutableList().also { it[2] = ColumnDef("Établissement", ColumnType.LISTE, listValues = listOf("CES Koira Kano Nord 1 = KK Nord 1, Koira Kano Nord")) }
+        val abr = Compiler.analyse(withList, SourceInput(1, "liste KK Nord 1.xlsx", SourceTable("Feuil1", 1, headers, rows)), emptyMap())
+        assertEquals("CES Koira Kano Nord 1", abr.establishment?.value)
+        assertTrue(abr.establishment!!.inList)
+
+        // Rien trouvé : pas de proposition, la question sera posée
+        val rien = run(SourceTable("Feuil1", 1, headers, rows), "liste candidats.xlsx")
+        assertEquals(null, rien.establishment)
+        assertTrue(Compiler.defaultPlan(rien).fixedValues.isEmpty())
+        assertEquals("CS Peralta", Compiler.compile(template, listOf(Compiler.defaultPlan(rien).copy(fixedValues = mapOf(2 to "CS Peralta")))).rows[0].values[2].display())
+    }
 }

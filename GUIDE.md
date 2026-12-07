@@ -58,6 +58,8 @@ Android minimum : 8.0 (API 26).
 
 **Harmonisation après compilation** : dans les colonnes de texte, de liste et de noms de lieux ou d'établissements, les variantes d'une même valeur venues de fichiers différents (« Nigérienne », « Nigerienne », « Nigeriénne ») sont ramenées à la forme la plus fréquente. Les noms de personnes ne sont jamais modifiés.
 
+**Colonne Établissement absente d'un fichier** : l'application cherche le nom de l'établissement dans le titre au-dessus du tableau (« Établissement : CEG Tondibiah »), le nom de la feuille, le nom du fichier, puis le bas de page (« Le Directeur du CES… »). Si la liste des établissements est utilisée, les abréviations sont reconnues et la forme officielle est retenue. Le nom trouvé est rempli d'office sur toutes les lignes et reste modifiable à l'étape des correspondances. S'il est introuvable, l'application demande de le proposer (avec des suggestions tirées de la liste) ou de le laisser vide avant de continuer.
+
 **Doublons** : si aucun critère n'est coché dans le modèle, la colonne du nom de la personne (« Prénom et Nom ») sert de critère. Les lignes d'un canevas prénumérotées mais sans nom sont retirées.
 | Booléen | oui/non, o/n, vrai/faux, 1/0, x → Oui / Non |
 

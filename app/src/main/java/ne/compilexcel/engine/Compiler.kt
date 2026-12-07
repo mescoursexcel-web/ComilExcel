@@ -11,6 +11,9 @@ data class FileAnalysis(
     val match: MatchResult,
     /** Pour chaque colonne Date du modèle (index modèle) : ordre jour/mois détecté. */
     val dateDetections: Map<Int, DateOrderDetection>,
+    /** Colonne Établissement du modèle absente du fichier : index de cette colonne et nom trouvé dans le fichier. */
+    val establishmentColumn: Int? = null,
+    val establishment: EstablishmentGuess? = null,
 ) {
     val rowCount get() = input.table.rows.size
     val extraHeaders get() = match.extraSourceColumns.map { input.table.headers[it] }
@@ -25,6 +28,8 @@ data class FilePlan(
     /** Colonnes de dates où l'ordre reste incertain : les dates ambiguës seront signalées. */
     val uncertainDates: Set<Int> = emptySet(),
     val ignoredExtras: List<String> = emptyList(),
+    /** Valeur donnée à toutes les lignes pour une colonne absente du fichier (ex. nom de l'établissement). */
+    val fixedValues: Map<Int, String> = emptyMap(),
 )
 
 /** Correction saisie par l'utilisateur pour une cellule (fichier, ligne, colonne du modèle). */
@@ -67,7 +72,10 @@ object Compiler {
             val values = input.table.rows.map { input.table.cell(it, m.sourceIndex) }
             dates[m.templateIndex] = TypeConverter.detectDateOrder(values)
         }
-        return FileAnalysis(input, match, dates)
+        // Colonne Établissement absente : on cherche le nom dans le titre, la feuille, le nom du fichier
+        val estCol = EstablishmentDetector.column(template)?.takeIf { ti -> match.matches.firstOrNull { it.templateIndex == ti }?.sourceIndex == null }
+        val guess = estCol?.let { EstablishmentDetector.detect(input.table, input.fileName, template[it]) }
+        return FileAnalysis(input, match, dates, estCol, guess)
     }
 
     /** Plan par défaut issu de l'analyse (les correspondances probables doivent être confirmées dans l'interface). */
@@ -77,6 +85,7 @@ object Compiler {
         dateOrders = a.dateDetections.mapValues { it.value.order },
         uncertainDates = a.dateDetections.filter { it.value.conflict }.keys,
         ignoredExtras = a.extraHeaders,
+        fixedValues = if (a.establishmentColumn != null && a.establishment != null) mapOf(a.establishmentColumn to a.establishment.value) else emptyMap(),
     )
 
     fun compile(
@@ -96,7 +105,7 @@ object Compiler {
             val t = plan.input.table
             val fname = plan.input.fileName
             for ((ti, col) in template.withIndex()) {
-                if (plan.mapping[ti] == null && col.auto == AutoFill.AUCUN && !isOrderColumn(col)) anomalies += Anomaly(
+                if (plan.mapping[ti] == null && plan.fixedValues[ti].isNullOrBlank() && col.auto == AutoFill.AUCUN && !isOrderColumn(col)) anomalies += Anomaly(
                     fname, null, col.name, null,
                     if (col.required) AnomalyKind.OBLIGATOIRE_MANQUANTE else AnomalyKind.COLONNE_ABSENTE,
                     if (col.required) "Colonne obligatoire absente du fichier : cellules laissées vides"
@@ -129,15 +138,17 @@ object Compiler {
                 for ((ti, col) in template.withIndex()) {
                     val si = plan.mapping[ti]
                     val override = corrections[CellRef(plan.input.fileId, row.lineNumber, ti)]
+                    val fixed = plan.fixedValues[ti]?.takeIf { it.isNotBlank() }
                     val raw = when {
                         override != null -> if (override.isBlank()) RawValue.Empty else RawValue.Text(override)
+                        si == null && fixed != null -> RawValue.Text(fixed)
                         si == null -> RawValue.Empty
                         else -> t.cell(row, si)
                     }
                     val conv = TypeConverter.convert(raw, col, plan.dateOrders[ti] ?: DateOrder.DAY_FIRST, ti in plan.uncertainDates)
                     values += conv.value
                     // Le N° d'ordre seul ne fait pas une ligne : les canevas sont souvent prénumérotés jusqu'en bas
-                    if (conv.value != TypedValue.Empty && col.auto == AutoFill.AUCUN && !isOrderColumn(col)) anyValue = true
+                    if (conv.value != TypedValue.Empty && col.auto == AutoFill.AUCUN && !isOrderColumn(col) && !(si == null && fixed != null && override == null)) anyValue = true
                     if (conv.kind != null) rowAnomalies += Anomaly(fname, row.lineNumber, col.name, raw.display(), conv.kind, conv.message ?: conv.kind.label, conv.suggestion)
                     else if (col.required && conv.value == TypedValue.Empty && si != null)
                         rowAnomalies += Anomaly(fname, row.lineNumber, col.name, "", AnomalyKind.VALEUR_VIDE, "Valeur obligatoire manquante")
