@@ -82,8 +82,10 @@ object PdfExporter {
                 }
                 y += 10
                 val titlePaint = Paint(bold).apply { textSize = 13f; textAlign = Paint.Align.CENTER }
-                canvas.drawText(fit(title.uppercase(Locale.FRANCE), titlePaint, usable), pageW / 2f, y + 12, titlePaint)
-                y += 18
+                for (l in wrap(title.uppercase(Locale.FRANCE), titlePaint, usable).take(3)) {
+                    canvas.drawText(fit(l, titlePaint, usable), pageW / 2f, y + 12, titlePaint); y += 16
+                }
+                y += 2
                 val sub = Paint(text).apply { textAlign = Paint.Align.CENTER; color = Color.DKGRAY }
                 canvas.drawText("Effectif : $total", pageW / 2f, y + 9, sub)
                 y += 18
@@ -123,6 +125,17 @@ object PdfExporter {
         val h = page.info.pageHeight
         page.canvas.drawText("Page $no", w - MARGIN, h - 14f, p)
         doc.finishPage(page)
+    }
+
+    /** Découpe le texte en lignes, mot par mot, pour qu'il tienne dans la largeur. */
+    private fun wrap(t: String, p: Paint, max: Float): List<String> {
+        val lines = mutableListOf<String>(); var cur = ""
+        for (w in t.split(' ').filter { it.isNotEmpty() }) {
+            val next = if (cur.isEmpty()) w else "$cur $w"
+            if (cur.isNotEmpty() && p.measureText(next) > max) { lines += cur; cur = w } else cur = next
+        }
+        if (cur.isNotEmpty()) lines += cur
+        return lines.ifEmpty { listOf("") }
     }
 
     /** Coupe le texte avec « … » s'il dépasse la largeur disponible. */

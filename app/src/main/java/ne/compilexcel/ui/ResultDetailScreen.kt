@@ -114,6 +114,7 @@ fun ResultDetailScreen(mainVm: MainViewModel, nav: NavHostController, id: Long) 
     var pendingKind by remember { mutableStateOf(Repository.ExportKind.XLSX) }
     var editing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
 
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val c = comp
@@ -131,12 +132,18 @@ fun ResultDetailScreen(mainVm: MainViewModel, nav: NavHostController, id: Long) 
 
     fun back() { if (vm.edits > 0) confirmLeave = true else nav.popBackStack() }
 
+    val toRename = comp
+    if (renaming && toRename != null) TextInputDialog("Renommer la compilation", toRename.name, "Nom de la compilation", onConfirm = { n ->
+        mainVm.run("Renommage…", { repo.renameCompilation(toRename, n) }) { mainVm.notify("Compilation renommée"); vm.load(toRename.id, force = true) }
+    }, onDismiss = { renaming = false })
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(comp?.name ?: "Résultat", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } },
                 actions = {
+                    IconButton(onClick = { renaming = true }, enabled = comp != null) { Icon(Icons.Default.Edit, "Renommer") }
                     IconButton(onClick = { comp?.let { mainVm.incrementalBase = it.id; nav.navigate("compile") { launchSingleTop = true } } }, enabled = comp != null) {
                         Icon(Icons.Default.PlaylistAdd, "Ajouter des fichiers")
                     }
@@ -365,6 +372,13 @@ private fun FollowUpTab(cols: List<ColumnDef>, rows: List<List<TypedValue>>, nav
                 val txt = "${app.repo.examTitle(title)} — établissements" + (statusFilter?.let { " ${it.lowercase()}s" } ?: "") + " n'ayant pas encore envoyé leur liste (${missing.size}) :\n" + missing.joinToString("\n") { "• " + withStatus(it) }
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, txt), "Envoyer la liste des manquants"))
             }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(6.dp)); Text("Envoyer la liste des manquants (WhatsApp…)") }
+            if (missing.isNotEmpty()) OutlinedButton(onClick = {
+                mainVm.run("Préparation du PDF…", { app.repo.missingPdfUri(title, missing, statuses) }) { uri ->
+                    val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri)
+                        .putExtra(Intent.EXTRA_SUBJECT, "Établissements n'ayant pas encore envoyé leur liste").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    context.startActivity(Intent.createChooser(send, "Partager le PDF des manquants"))
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PictureAsPdf, null); Spacer(Modifier.width(6.dp)); Text("PDF des manquants à signer") }
         }
         if (missing.isNotEmpty()) {
             item { Text("Manquent (${missing.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(top = 8.dp)) }

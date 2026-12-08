@@ -181,6 +181,8 @@ interface AppDao {
     @Query("SELECT * FROM compilations c WHERE c.id = (SELECT MAX(id) FROM compilations WHERE groupId = c.groupId) ORDER BY createdAt DESC")
     suspend fun latestCompilationsNow(): List<CompilationEntity>
     @Update suspend fun updateCompilation(c: CompilationEntity)
+    @Query("UPDATE compilations SET name = :name WHERE groupId = :groupId") suspend fun renameGroup(groupId: Long, name: String)
+    @Query("UPDATE compilations SET name = :name WHERE id = :id") suspend fun renameCompilation(id: Long, name: String)
     @Query("DELETE FROM compilations WHERE groupId = :groupId") suspend fun deleteGroup(groupId: Long)
 
     // Historique

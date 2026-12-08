@@ -391,6 +391,40 @@ class Repository(private val context: Context, val db: AppDatabase) {
         androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fichiers", f)
     }
 
+    /** Renomme une compilation (toutes ses versions). */
+    suspend fun renameCompilation(c: CompilationEntity, newName: String) = withContext(Dispatchers.IO) {
+        val n = newName.trim()
+        if (n.isEmpty() || n == c.name) return@withContext
+        if (c.groupId > 0) dao.renameGroup(c.groupId, n) else dao.renameCompilation(c.id, n)
+        log("Renommage", "${c.name} → $n")
+    }
+
+    /**
+     * PDF des établissements n'ayant pas encore envoyé leur liste, à signer par le
+     * signataire de la liste des manquants. Renvoie l'adresse partageable du fichier.
+     */
+    suspend fun missingPdfUri(title: String, missing: List<String>, statuses: Map<String, String>): Uri = withContext(Dispatchers.IO) {
+        val withStatus = statuses.isNotEmpty() && missing.any { statuses[it] != null }
+        val cols = buildList {
+            add(ne.compilexcel.engine.ColumnDef("N°", ne.compilexcel.engine.ColumnType.TEXTE))
+            add(ne.compilexcel.engine.ColumnDef("Établissement", ne.compilexcel.engine.ColumnType.TEXTE))
+            if (withStatus) add(ne.compilexcel.engine.ColumnDef("Statut", ne.compilexcel.engine.ColumnType.TEXTE))
+        }
+        val rows = missing.mapIndexed { i, n ->
+            buildList<TypedValue> {
+                add(TypedValue.Text("${i + 1}")); add(TypedValue.Text(n))
+                if (withStatus) add(TypedValue.Text(statuses[n] ?: ""))
+            }
+        }
+        val s = pdfSettings().let { it.copy(signerTitle = missingSignerTitle(), signerName = missingSignerName(), landscape = false) }
+        val fullTitle = "${examTitle(title)} — établissements n'ayant pas encore envoyé leur liste"
+        val dir = File(context.cacheDir, "partage").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+        val f = File(dir, "${examTitle(title).replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifEmpty { "compilation" }} - manquants.pdf")
+        f.outputStream().use { PdfExporter.write(s, fullTitle, cols, rows, it) }
+        log("Liste des manquants (PDF)", "${examTitle(title)} — ${missing.size} établissement(s)")
+        androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fichiers", f)
+    }
+
     // ------------------------------------------------------------------ Paramètres du PDF
     private val prefs = context.getSharedPreferences("reglages", Context.MODE_PRIVATE)
 
@@ -405,6 +439,13 @@ class Repository(private val context: Context, val db: AppDatabase) {
     fun savePdfSettings(s: PdfSettings) {
         prefs.edit().putString("pdf_entete", s.letterhead).putString("pdf_ville", s.city).putString("pdf_titre", s.signerTitle)
             .putString("pdf_nom", s.signerName).putBoolean("pdf_paysage", s.landscape).apply()
+    }
+
+    // ------------------------------------------------------------------ Signataire de la liste des manquants
+    fun missingSignerTitle(): String = prefs.getString("manquants_titre", null) ?: "Le Chef Service Examens et Concours"
+    fun missingSignerName(): String = prefs.getString("manquants_nom", null) ?: ""
+    fun saveMissingSigner(title: String, name: String) {
+        prefs.edit().putString("manquants_titre", title.trim()).putString("manquants_nom", name.trim()).apply()
     }
 
     // ------------------------------------------------------------------ Année de l'examen

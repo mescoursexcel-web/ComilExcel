@@ -216,6 +216,8 @@ fun SettingsScreen(mainVm: MainViewModel, nav: NavHostController) {
     val folders by repo.folders.collectAsStateWithLifecycle(emptyList())
     var pdf by remember { mutableStateOf(repo.pdfSettings()) }
     var yearText by remember { mutableStateOf(repo.examYear()?.toString() ?: "") }
+    var missTitle by remember { mutableStateOf(repo.missingSignerTitle()) }
+    var missName by remember { mutableStateOf(repo.missingSignerName()) }
     var confirmRestore by remember { mutableStateOf<android.net.Uri?>(null) }
     var addFolder by remember { mutableStateOf(false) }
     var folderSource by remember { mutableStateOf(FileSource.WHATSAPP) }
@@ -289,6 +291,14 @@ fun SettingsScreen(mainVm: MainViewModel, nav: NavHostController) {
                     repo.saveExamYear(y)
                     mainVm.notify(if (y == null) "Année de l'examen retirée" else "Année de l'examen : $y")
                 }, enabled = !bad) { Text("Enregistrer l'année") }
+            }
+            item {
+                Text("Signataire du PDF des établissements qui n'ont pas encore envoyé leur liste (onglet « Suivi des envois »).",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(missTitle, { missTitle = it }, label = { Text("Titre du signataire") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(missName, { missName = it }, label = { Text("Nom du signataire (facultatif)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Button(onClick = { repo.saveMissingSigner(missTitle, missName); mainVm.notify("Signataire enregistré") }, enabled = missTitle.isNotBlank()) { Text("Enregistrer le signataire") }
             }
 
             // ---- PDF
