@@ -29,6 +29,12 @@ import ne.compilexcel.engine.TypeConverter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 
 private val DATE_FMT = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE)
 fun formatDateTime(ms: Long?): String = if (ms == null) "—" else DATE_FMT.format(Date(ms))
@@ -60,20 +66,31 @@ fun ConfirmDialog(
 
 @Composable
 fun TextInputDialog(title: String, initial: String, label: String, confirmLabel: String = "Valider", onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
-    var value by remember { mutableStateOf(initial) }
+    // TextFieldValue : le curseur part en fin de texte et suit les déplacements ; le texte long passe à la ligne
+    var value by remember { mutableStateOf(TextFieldValue(initial, selection = TextRange(initial.length))) }
+    val focus = remember { FocusRequester() }
+    val text = value.text.replace('\n', ' ')
+    fun confirm() { if (text.isNotBlank()) { onConfirm(text.trim()); onDismiss() } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             OutlinedTextField(
-                value = value, onValueChange = { value = it }, label = { Text(label) }, singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth(),
+                value = value, onValueChange = { value = it.copy(text = it.text.replace('\n', ' ')) }, label = { Text(label) },
+                singleLine = false, minLines = 1, maxLines = 5,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { confirm() }),
+                trailingIcon = {
+                    if (value.text.isNotEmpty()) IconButton(onClick = { value = TextFieldValue("") }) { Icon(Icons.Default.Clear, contentDescription = "Effacer") }
+                },
+                supportingText = { Text("${text.length} caractères") },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
         },
-        confirmButton = { TextButton(onClick = { onConfirm(value); onDismiss() }, enabled = value.isNotBlank()) { Text(confirmLabel) } },
+        confirmButton = { TextButton(onClick = { confirm() }, enabled = text.isNotBlank()) { Text(confirmLabel) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
     )
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
 @Composable
