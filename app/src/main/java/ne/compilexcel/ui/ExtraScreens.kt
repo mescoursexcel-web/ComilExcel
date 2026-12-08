@@ -28,6 +28,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import ne.compilexcel.MainViewModel
 import ne.compilexcel.data.*
+import ne.compilexcel.engine.ExamYear
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import ne.compilexcel.engine.TypeConverter
 import ne.compilexcel.repo
 import java.text.SimpleDateFormat
@@ -212,6 +215,7 @@ fun SettingsScreen(mainVm: MainViewModel, nav: NavHostController) {
     val repo = app.repo
     val folders by repo.folders.collectAsStateWithLifecycle(emptyList())
     var pdf by remember { mutableStateOf(repo.pdfSettings()) }
+    var yearText by remember { mutableStateOf(repo.examYear()?.toString() ?: "") }
     var confirmRestore by remember { mutableStateOf<android.net.Uri?>(null) }
     var addFolder by remember { mutableStateOf(false) }
     var folderSource by remember { mutableStateOf(FileSource.WHATSAPP) }
@@ -268,6 +272,23 @@ fun SettingsScreen(mainVm: MainViewModel, nav: NavHostController) {
                     OutlinedButton(onClick = { mainVm.run("Vérification des dossiers…", { repo.scanFolders() }) { l -> if (l.isEmpty()) mainVm.notify("Aucun nouveau fichier") else found = l } },
                         enabled = folders.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("Vérifier maintenant") }
                 }
+            }
+
+            // ---- Examen
+            item { HorizontalDivider(); Spacer(Modifier.height(4.dp)); Text("Examen", style = MaterialTheme.typography.titleMedium) }
+            item {
+                Text("L'année de l'examen remplace l'année écrite dans le nom des compilations (ex. « BEPC 2026 » devient « BEPC 2027 ») dans la liste des manquants envoyée par WhatsApp, le titre du PDF et le nom des fichiers exportés. Laissez vide pour garder les noms tels quels.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                val bad = yearText.isNotBlank() && ExamYear.parse(yearText) == null
+                OutlinedTextField(yearText, { yearText = it.filter(Char::isDigit).take(4) }, label = { Text("Année de l'examen (ex. 2027)") }, singleLine = true,
+                    isError = bad, supportingText = if (bad) { { Text("Année entre 2000 et 2100") } } else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                Button(onClick = {
+                    val y = ExamYear.parse(yearText)
+                    repo.saveExamYear(y)
+                    mainVm.notify(if (y == null) "Année de l'examen retirée" else "Année de l'examen : $y")
+                }, enabled = !bad) { Text("Enregistrer l'année") }
             }
 
             // ---- PDF

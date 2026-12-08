@@ -45,6 +45,9 @@ Android minimum : 8.0 (API 26).
 - Tableau compilé avec recherche et tri par colonne, et onglet *Anomalies*.
 - Le menu d'export permet de choisir le nom et le dossier du fichier : Excel `.xlsx`, CSV `.csv` (séparateur `;`, UTF-8) ou rapport d'anomalies `.xlsx`.
 
+**Année de l'examen** (Paramètres › Examen)
+- Tapez l'année de l'examen (ex. 2027) puis **Enregistrer l'année**. Elle remplace l'année écrite dans le nom de la compilation (« BEPC 2026 » devient « BEPC 2027 ») dans la liste des manquants envoyée par WhatsApp, le titre du PDF, le nom des fichiers exportés et le nom proposé pour une nouvelle compilation. Laissez vide pour garder les noms tels quels.
+
 ## 3. Règles de typage
 
 | Type | Traitement |

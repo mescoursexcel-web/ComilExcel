@@ -165,7 +165,7 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
             base = null; baseFileIds = emptySet(); existingRows = emptyList(); mode = IncMode.AJOUTER; name = ""
         }
         template = t
-        if (name.isBlank()) name = "Compilation ${t.name}"
+        if (name.isBlank()) name = repo.examTitle("Compilation ${t.name}")
         viewModelScope.launch {
             columns = repo.resolveColumns(t.columns)
             candidates = repo.latestCompilations().filter { it.templateId == t.id }
@@ -182,7 +182,7 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (baseId == null) {
                 base = null; baseFileIds = emptySet(); existingRows = emptyList(); mode = IncMode.AJOUTER
-                template?.let { name = "Compilation ${it.name}" }
+                template?.let { name = repo.examTitle("Compilation ${it.name}") }
                 return@launch
             }
             val b = repo.compilation(baseId) ?: return@launch

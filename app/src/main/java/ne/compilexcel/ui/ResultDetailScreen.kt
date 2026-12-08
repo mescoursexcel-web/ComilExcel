@@ -362,7 +362,7 @@ private fun FollowUpTab(cols: List<ColumnDef>, rows: List<List<TypedValue>>, nav
                 StatCard("Manquent", missing.size.toString(), Icons.Default.HourglassTop, Modifier.weight(1f), MaterialTheme.colorScheme.tertiary)
             }
             if (missing.isNotEmpty()) OutlinedButton(onClick = {
-                val txt = "$title — établissements" + (statusFilter?.let { " ${it.lowercase()}s" } ?: "") + " n'ayant pas encore envoyé leur liste (${missing.size}) :\n" + missing.joinToString("\n") { "• " + withStatus(it) }
+                val txt = "${app.repo.examTitle(title)} — établissements" + (statusFilter?.let { " ${it.lowercase()}s" } ?: "") + " n'ayant pas encore envoyé leur liste (${missing.size}) :\n" + missing.joinToString("\n") { "• " + withStatus(it) }
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, txt), "Envoyer la liste des manquants"))
             }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(6.dp)); Text("Envoyer la liste des manquants (WhatsApp…)") }
         }

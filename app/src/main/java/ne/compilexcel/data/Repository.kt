@@ -354,7 +354,7 @@ class Repository(private val context: Context, val db: AppDatabase) {
     }
 
     fun exportFileName(c: CompilationEntity, kind: ExportKind): String {
-        val base = c.name.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifEmpty { "compilation" }
+        val base = examTitle(c.name).replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifEmpty { "compilation" }
         return when (kind) {
             ExportKind.ANOMALIES -> "$base - anomalies.xlsx"
             ExportKind.XLSX_STATS -> "$base - avec statistiques.xlsx"
@@ -371,7 +371,7 @@ class Repository(private val context: Context, val db: AppDatabase) {
                 XlsxWriter.write(listOf(SheetSpec(c.templateName, cols, rows), Stats.sheet(cols, rows)), os)
             }
             ExportKind.CSV -> CsvWriter.write(SheetSpec(c.templateName, columnsOf(c), compiledRows(c)), os)
-            ExportKind.PDF -> PdfExporter.write(pdfSettings(), c.name, columnsOf(c), compiledRows(c), os)
+            ExportKind.PDF -> PdfExporter.write(pdfSettings(), examTitle(c.name), columnsOf(c), compiledRows(c), os)
         }
     }
 
@@ -406,6 +406,17 @@ class Repository(private val context: Context, val db: AppDatabase) {
         prefs.edit().putString("pdf_entete", s.letterhead).putString("pdf_ville", s.city).putString("pdf_titre", s.signerTitle)
             .putString("pdf_nom", s.signerName).putBoolean("pdf_paysage", s.landscape).apply()
     }
+
+    // ------------------------------------------------------------------ Année de l'examen
+    /** Année de l'examen réglée dans les Paramètres (null = non réglée). */
+    fun examYear(): Int? = prefs.getInt("annee_examen", 0).takeIf { it > 0 }
+
+    fun saveExamYear(year: Int?) {
+        prefs.edit().apply { if (year == null) remove("annee_examen") else putInt("annee_examen", year) }.apply()
+    }
+
+    /** Nom d'une compilation avec l'année de l'examen réglée (pour les exports et les messages). */
+    fun examTitle(name: String): String = ne.compilexcel.engine.ExamYear.apply(name, examYear())
 
     // ------------------------------------------------------------------ Établissements
     suspend fun establishmentEntries(): List<String> = dao.establishmentsNow().map { it.asListEntry() }
