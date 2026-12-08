@@ -38,7 +38,7 @@ jobs:
         env:
           CX_KEYSTORE_PASSWORD: ${{ secrets.CX_KEYSTORE_PASSWORD }}
         run: ./gradlew assembleRelease --stacktrace
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: CompilExcel-apk
           path: app/build/outputs/apk/release/*.apk
