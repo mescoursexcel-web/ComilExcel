@@ -246,9 +246,36 @@ object Compiler {
      * (« Prénom et Nom »), pour qu'un élève inscrit deux fois soit signalé.
      */
     fun duplicateKeysOf(template: List<ColumnDef>): List<Int> {
-        val chosen = template.indices.filter { template[it].duplicateKey }
-        if (chosen.isNotEmpty()) return chosen
-        return template.indices.filter { template[it].type == ColumnType.NOMPROPRE && TypeConverter.isPersonNameColumn(template[it].name) }.take(1)
+        val person = template.indices.filter { template[it].type == ColumnType.NOMPROPRE && TypeConverter.isPersonNameColumn(template[it].name) }
+        val chosen = template.indices.filter { template[it].duplicateKey }.ifEmpty { person.take(1) }
+        // Le nom seul confond les homonymes (fréquents sur plusieurs milliers d'élèves) : on y ajoute la date de naissance
+        val birth = template.indices.firstOrNull { template[it].type == ColumnType.DATE && TypeConverter.key(template[it].name).contains("naissance") }
+        return if (birth != null && chosen.isNotEmpty() && chosen.all { it in person }) chosen + birth else chosen
+    }
+
+    /** Valeurs parasites d'une liste (mentions de bas de page, pointillés, textes trop longs) importées par erreur dans un modèle. */
+    fun isJunkListValue(v: String): Boolean {
+        val canon = v.substringBefore('=').trim()
+        return canon.isEmpty() || canon.length > 60 || isFooterText(canon) || Regex("[.…_]{3,}").containsMatchIn(canon)
+    }
+
+    /** Liste du sexe par défaut, avec les écritures courantes. */
+    val SEX_LIST = listOf("F = Féminin, Fille, Femme, Fém", "M = Masculin, Garçon, Garcon, Homme, Masc")
+
+    fun isSexColumn(c: ColumnDef): Boolean = TypeConverter.key(c.name).split(' ').any { it == "sexe" || it == "genre" }
+
+    /**
+     * Nettoie les listes d'un modèle avant compilation : valeurs parasites retirées et,
+     * pour la colonne Sexe, F et M toujours acceptés (avec Féminin, Masculin, Fille, Garçon…).
+     */
+    fun cleanTemplate(cols: List<ColumnDef>): List<ColumnDef> = cols.map { c ->
+        if (c.type != ColumnType.LISTE || c.listValues.isEmpty()) return@map c
+        var list = c.listValues.filterNot { isJunkListValue(it) }
+        if (isSexColumn(c)) {
+            val keys = TypeConverter.listAliases(list).keys
+            list = list + SEX_LIST.filter { TypeConverter.compactKey(it.substringBefore('=')) !in keys }
+        }
+        c.copy(listValues = list)
     }
 
     /** Remplit les colonnes calculées restées vides. */
@@ -284,7 +311,30 @@ object Compiler {
         existing.forEachIndexed { i, v -> rows += CompiledRow(v, EXISTING_FILE_ID, EXISTING_FILE_NAME, i + 2) }
         rows += added.rows
         val anomalies = added.anomalies.filter { it.kind != AnomalyKind.DOUBLON_POTENTIEL }.toMutableList()
-        return finish(template, rows, anomalies, duplicateKeys, added.emptyRowsRemoved)
+        val out = finish(template, rows, anomalies, duplicateKeys, added.emptyRowsRemoved)
+        // Seuls les doublons qui concernent les nouveaux fichiers sont signalés : ceux de la compilation précédente l'ont déjà été
+        return out.copy(
+            duplicates = out.duplicates.filter { g -> g.rowIndices.any { out.rows[it].fileId != EXISTING_FILE_ID } },
+            anomalies = out.anomalies.filterNot { it.kind == AnomalyKind.DOUBLON_POTENTIEL && it.fileName == EXISTING_FILE_NAME },
+        )
+    }
+
+    /**
+     * Ajout d'un fichier dont l'établissement figure déjà dans la compilation (liste corrigée ou renvoyée) :
+     * les anciennes lignes de cet établissement sont retirées et remplacées par les nouvelles.
+     * Renvoie les lignes conservées et, pour chaque établissement remplacé, le nombre d'anciennes lignes retirées.
+     */
+    fun dropReplacedEstablishments(existing: List<List<TypedValue>>, added: CompilationOutput, estColumn: Int): Pair<List<List<TypedValue>>, Map<String, Int>> {
+        val newEst = added.rows.map { it.values.getOrElse(estColumn) { TypedValue.Empty }.display() }.filter { it.isNotBlank() }
+            .associateBy { TypeConverter.compactKey(it) }
+        if (newEst.isEmpty()) return existing to emptyMap()
+        val removed = LinkedHashMap<String, Int>()
+        val kept = existing.filter { r ->
+            val k = TypeConverter.compactKey(r.getOrElse(estColumn) { TypedValue.Empty }.display())
+            val name = newEst[k]
+            if (name != null) { removed[name] = (removed[name] ?: 0) + 1; false } else true
+        }
+        return kept to removed
     }
 
     const val EXISTING_FILE_ID = -1L
@@ -313,7 +363,8 @@ object Compiler {
 
     fun duplicateKey(values: List<TypedValue>, keys: List<Int>): String? {
         val parts = keys.map { values.getOrElse(it) { TypedValue.Empty }.display().let(TypeConverter::key) }
-        return if (parts.all { it.isEmpty() }) null else parts.joinToString("\u0001")
+        // Premier critère vide (nom absent) : la date seule ne suffit pas à parler de doublon
+        return if (parts.isEmpty() || parts.first().isEmpty()) null else parts.joinToString("\u0001")
     }
 
     fun findDuplicates(rows: List<CompiledRow>, keys: List<Int>): List<DuplicateGroup> {
@@ -366,11 +417,13 @@ object Compiler {
     fun templateFromTable(t: SourceTable): List<ColumnDef> = t.headers.mapIndexed { i, h ->
         val sample = t.rows.take(200).map { t.cell(it, i) }
         val type = TypeConverter.guessType(h, sample)
-        val listValues = if (type == ColumnType.LISTE) {
+        val listValues = if (type == ColumnType.LISTE && TypeConverter.key(h).split(' ').any { it == "sexe" || it == "genre" }) SEX_LIST
+        else if (type == ColumnType.LISTE) {
             // Toutes les lignes ; pour chaque valeur, la graphie la plus fréquente (accentuée à égalité)
             t.rows.map { t.cell(it, i) }.filterNot { it.isBlank() }.map { TypeConverter.cleanSpaces(it.display()) }
                 .groupBy { TypeConverter.compactKey(it) }.values
                 .map { forms -> forms.groupingBy { it }.eachCount().entries.maxWith(compareBy<Map.Entry<String, Int>> { it.value }.thenBy { e -> e.key.count { it.code > 127 } }).key }
+                .filterNot { isJunkListValue(it) }
                 .take(40)
         } else emptyList()
         val person = type == ColumnType.NOMPROPRE && TypeConverter.isPersonNameColumn(h)

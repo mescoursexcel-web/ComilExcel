@@ -125,6 +125,10 @@ private fun SelectionStep(
                         }
                         Text(vm.mode.help, style = MaterialTheme.typography.bodySmall)
                         Text("La version actuelle est conservée : vous pourrez la restaurer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (vm.mode == CompileViewModel.IncMode.AJOUTER && vm.establishmentColumn != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(vm.replaceSameEstablishment, { vm.replaceSameEstablishment = it })
+                            Text("Si un établissement est déjà dans la compilation, remplacer ses anciennes lignes par celles du nouveau fichier (liste corrigée ou renvoyée)", style = MaterialTheme.typography.bodySmall)
+                        }
                         // Autres compilations du même modèle, ou compilation séparée
                         vm.candidates.filter { it.id != inc.id }.forEach { c ->
                             TextButton(onClick = { vm.attachTo(c.id) }) { Text("Ajouter plutôt à « ${c.name} » (v${c.version})") }
@@ -405,6 +409,7 @@ private fun ReviewStep(vm: CompileViewModel, mainVm: MainViewModel, nav: NavHost
                             Text("• ${s.file.displayName} : $n ligne(s), $a anomalie(s)", style = MaterialTheme.typography.bodySmall)
                         }
                         if (out.emptyRowsRemoved > 0) Text("${out.emptyRowsRemoved} ligne(s) entièrement vide(s) éliminée(s).", style = MaterialTheme.typography.bodySmall)
+                        vm.replaced.forEach { (e, n) -> Text("$e : $n ancienne(s) ligne(s) remplacée(s) par le nouveau fichier.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
                         if (vm.corrections.isNotEmpty()) Text("${vm.corrections.size} correction(s) appliquée(s).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     }
                 }

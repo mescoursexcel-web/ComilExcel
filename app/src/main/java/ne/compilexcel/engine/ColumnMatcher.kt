@@ -60,6 +60,7 @@ object ColumnMatcher {
         setOf("nom prenom", "nom et prenom", "nom et prenoms", "noms et prenoms", "nom prenoms", "nom complet"),
         setOf("etablissement", "nom etablissement", "ecole", "nom ecole", "college", "lycee", "structure"),
         setOf("sexe", "genre", "s"),
+        setOf("n", "no", "numero", "num", "ordre", "n ordre", "numero ordre", "n d ordre", "numero d ordre", "rang"),
         setOf("classe", "niveau"),
         setOf("observation", "observations", "obs", "remarque", "remarques"),
         setOf("region", "dren"),
@@ -72,8 +73,12 @@ object ColumnMatcher {
         return k.split(' ').filter { it.isNotEmpty() && it !in STOP }.joinToString(" ").ifEmpty { k }
     }
 
+    /** Forme comparable sans tenir compte de l'ordre ni du pluriel : « Noms et prénoms » = « Prénom et Nom ». */
+    private fun bag(n: String): String =
+        n.split(' ').filter { it.isNotEmpty() }.map { if (it.length > 3 && it.endsWith("s")) it.dropLast(1) else it }.sorted().joinToString(" ")
+
     private fun synonymGroup(n: String): Int =
-        SYNONYMS.indexOfFirst { g -> g.any { normalize(it) == n } }
+        SYNONYMS.indexOfFirst { g -> g.any { bag(normalize(it)) == bag(n) } }
 
     /** Score de ressemblance entre un nom de colonne du modèle et un en-tête de fichier. */
     fun score(templateName: String, header: String): Double {
@@ -81,6 +86,7 @@ object ColumnMatcher {
         val b = normalize(header)
         if (a.isEmpty() || b.isEmpty()) return 0.0
         if (a == b) return 1.0
+        if (bag(a) == bag(b)) return 0.95
         val ga = synonymGroup(a)
         if (ga >= 0 && ga == synonymGroup(b)) return 0.9
         val ta = a.split(' ').toSet()

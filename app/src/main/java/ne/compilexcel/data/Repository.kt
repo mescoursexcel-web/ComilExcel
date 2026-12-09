@@ -470,7 +470,8 @@ class Repository(private val context: Context, val db: AppDatabase) {
      * Remplace les listes liées au référentiel par son contenu actuel, et prépare les colonnes
      * « Statut de l'établissement » : « Public = établissement1, abréviation1, … ».
      */
-    suspend fun resolveColumns(cols: List<ColumnDef>): List<ColumnDef> {
+    suspend fun resolveColumns(cols0: List<ColumnDef>): List<ColumnDef> {
+        val cols = Compiler.cleanTemplate(cols0)
         if (cols.none { it.listRef == REF_ETABLISSEMENTS || it.auto == AutoFill.STATUT_ETABLISSEMENT }) return cols
         val all = dao.establishmentsNow()
         val entries = all.map { it.asListEntry() }

@@ -366,6 +366,11 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Étape 2 → 3 : compilation d'essai pour l'écran de contrôle. */
+    /** Ajout : les anciennes lignes d'un établissement présent dans les nouveaux fichiers sont remplacées. */
+    var replaceSameEstablishment by mutableStateOf(true)
+    /** Établissements dont les anciennes lignes ont été remplacées → nombre de lignes retirées. */
+    var replaced by mutableStateOf<Map<String, Int>>(emptyMap()); private set
+
     fun review() {
         viewModelScope.launch {
             progress = 0f; progressLabel = "Contrôle des données…"
@@ -373,7 +378,14 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
                 val keys = Compiler.duplicateKeysOf(columns)
                 val out = withContext(Dispatchers.Default) {
                     val compiled = Compiler.compile(columns, plans(), corrections, keys) { d, t -> progress = d.toFloat() / t }
-                    val raw = if (base != null && mode == IncMode.AJOUTER) Compiler.mergeWithExisting(columns, existingRows, compiled, keys) else compiled
+                    val ec = establishmentColumn
+                    var kept = existingRows
+                    replaced = emptyMap()
+                    if (base != null && mode == IncMode.AJOUTER && ec != null && replaceSameEstablishment) {
+                        val (k, r) = Compiler.dropReplacedEstablishments(existingRows, compiled, ec)
+                        kept = k; replaced = r
+                    }
+                    val raw = if (base != null && mode == IncMode.AJOUTER) Compiler.mergeWithExisting(columns, kept, compiled, keys) else compiled
                     val toRemove = raw.rows.indices.filter { (raw.rows[it].fileId to raw.rows[it].lineNumber) in removedRefs }.toSet()
                     if (toRemove.isEmpty()) raw else Compiler.removeRows(raw, toRemove, keys)
                 }
