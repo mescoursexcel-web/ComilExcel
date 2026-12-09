@@ -117,16 +117,30 @@ object Compiler {
             )
             var footerSeen = false
             val mappedCols = plan.mapping.values.filterNotNull().distinct()
+            // Bloc de signature en fin de tableau : dernières lignes avec au plus une case utile (« Le Proviseur », nom du signataire)
+            val trailingFooter = HashSet<Int>()
+            if (template.size >= 3 && t.rows.size >= 3) for (r in t.rows.asReversed()) {
+                if (r.cells.all { it.isBlank() }) continue
+                if (mappedCols.count { !t.cell(r, it).isBlank() } <= 1) trailingFooter += r.lineNumber else break
+            }
+            val headerKeys = t.headers.map { TypeConverter.compactKey(it) }
             for (row in t.rows) {
                 done++
                 if (done % 500 == 0) progress(done, total)
                 if (row.cells.all { it.isBlank() }) { emptyRemoved++; continue }
+                // Ligne d'en-têtes répétée en haut de chaque page imprimée (« N° | NOMS ET PRENOMS | Sexe… »)
+                val sameAsHeader = row.cells.indices.count { i -> !row.cells[i].isBlank() && headerKeys.getOrNull(i)?.let { it.isNotEmpty() && it == TypeConverter.compactKey(row.cells[i].display()) } == true }
+                if (sameAsHeader >= maxOf(2, headerKeys.count { it.isNotEmpty() && !it.startsWith("colonne") } / 2)) {
+                    anomalies += Anomaly(fname, row.lineNumber, null, row.cells.filterNot { it.isBlank() }.joinToString(" | ") { it.display() },
+                        AnomalyKind.LIGNE_HORS_TABLEAU, "En-têtes répétés (nouvelle page) : ligne non reprise")
+                    continue
+                }
                 // Mentions de bas de page (« Fait à Niamey le… », « L'Inspecteur », signature) : hors du tableau
                 val filled = row.cells.count { !it.isBlank() }
                 val filledMapped = mappedCols.count { !t.cell(row, it).isBlank() }
                 val isFooter = filled <= 3 && row.cells.any { !it.isBlank() && isFooterText(it.display()) }
                 if (isFooter) footerSeen = true
-                if (isFooter || (footerSeen && filledMapped <= 1 && template.size >= 3)) {
+                if (isFooter || row.lineNumber in trailingFooter || (footerSeen && filledMapped <= 1 && template.size >= 3)) {
                     anomalies += Anomaly(fname, row.lineNumber, null, row.cells.filterNot { it.isBlank() }.joinToString(" | ") { it.display() },
                         AnomalyKind.LIGNE_HORS_TABLEAU, "Mention de bas de page ou signature : non reprise dans la compilation")
                     continue
@@ -288,7 +302,7 @@ object Compiler {
         }
     }
 
-    private val FOOTER = Regex("^(fait a|fait le|fait au|l inspecteur|inspecteur|le directeur|la directrice|le principal|la principale|le proviseur|le chef|la cheffe|le secretaire|le president|signature|signe|visa|cachet|certifie|arrete|ampliation|p o|pour le|pour la|le censeur|le surveillant general)\\b")
+    private val FOOTER = Regex("^(fait a|fait le|fait au|l inspecteur|inspecteur|le directeur|la directrice|le principal|la principale|le proviseur|le provieur|proviseur|le fondateur|la fondatrice|le promoteur|la promotrice|le responsable|la responsable|le chef|la cheffe|le secretaire|le president|signature|signe|visa|cachet|certifie|arrete|ampliation|p o|pour le|pour la|le censeur|le surveillant general)\\b")
 
     fun isFooterText(s: String): Boolean = FOOTER.containsMatchIn(TypeConverter.key(s))
 

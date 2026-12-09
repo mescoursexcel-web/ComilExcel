@@ -247,6 +247,11 @@ object TypeConverter {
                 "${DateFormats.format(dmy)} ou ${DateFormats.format(ymd)} ?",
             )
         }
+        // Séparateur oublié (« 20/042007 ») : 8 chiffres lus jj mm aaaa, proposés sans être appliqués
+        val digits = t.filter { it.isDigit() }
+        if (digits.length == 8) safeDate(digits.substring(4).toInt(), digits.substring(2, 4).toInt(), digits.substring(0, 2).toInt())?.let {
+            return invalidDate(original, DateFormats.format(it))
+        }
         return invalidDate(original)
     }
 
