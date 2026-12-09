@@ -67,6 +67,9 @@ object ColumnMatcher {
         setOf("commune", "localite"),
     )
 
+    /** Titre fabriqué par l'application pour une colonne sans en-tête (« Colonne 7 »). */
+    fun isPlaceholder(header: String): Boolean = Regex("^colonne \\d+$").matches(TypeConverter.key(header))
+
     fun normalize(header: String): String {
         val k = TypeConverter.key(header)
         // « N° » ne contient que des mots vides : on garde alors la clé complète
@@ -110,7 +113,8 @@ object ColumnMatcher {
 
         // 1. Correspondances mémorisées
         for ((si, nh) in normHeaders.withIndex()) {
-            if (nh.isEmpty()) continue
+            // « Colonne 7 » est un titre fabriqué pour une colonne sans en-tête : il ne désigne rien de précis
+            if (nh.isEmpty() || isPlaceholder(headers[si])) continue
             val target = memory[nh] ?: continue
             val ti = template.indexOfFirst { it.name == target }
             if (ti >= 0 && result[ti] == null) {

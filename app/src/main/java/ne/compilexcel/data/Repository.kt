@@ -235,7 +235,7 @@ class Repository(private val context: Context, val db: AppDatabase) {
 
     suspend fun memorize(templateId: Long, header: String, target: String) {
         val key = ColumnMatcher.normalize(header)
-        if (key.isEmpty()) return
+        if (key.isEmpty() || ColumnMatcher.isPlaceholder(header)) return
         val existing = dao.mappingsNow(templateId).firstOrNull { it.sourceKey == key }
         dao.upsertMapping(MappingEntity(id = existing?.id ?: 0, templateId = templateId, sourceKey = key, sourceHeader = header, targetColumn = target, updatedAt = System.currentTimeMillis()))
     }

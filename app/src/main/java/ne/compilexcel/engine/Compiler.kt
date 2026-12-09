@@ -14,6 +14,8 @@ data class FileAnalysis(
     /** Colonne Établissement du modèle absente du fichier : index de cette colonne et nom trouvé dans le fichier. */
     val establishmentColumn: Int? = null,
     val establishment: EstablishmentGuess? = null,
+    /** Colonnes du fichier entièrement vides (ignorées sans rien demander). */
+    val emptyColumns: Set<Int> = emptySet(),
 ) {
     val rowCount get() = input.table.rows.size
     val extraHeaders get() = match.extraSourceColumns.map { input.table.headers[it] }
@@ -65,7 +67,14 @@ object Compiler {
     }
 
     fun analyse(template: List<ColumnDef>, input: SourceInput, memory: Map<String, String>): FileAnalysis {
-        val match = ColumnMatcher.match(template, input.table.headers, memory)
+        val t = input.table
+        // Colonnes du fichier sans aucune donnée (« Colonne 7 » vide) : ni associées au modèle, ni proposées en supplément
+        val emptyCols = t.headers.indices.filter { i -> t.rows.none { !t.cell(it, i).isBlank() } }.toSet()
+        val raw = ColumnMatcher.match(template, t.headers, memory)
+        val match = if (emptyCols.isEmpty()) raw else MatchResult(
+            raw.matches.map { if (it.sourceIndex in emptyCols) ColumnMatch(it.templateIndex, null, MatchConfidence.AUCUNE, 0.0) else it },
+            raw.extraSourceColumns.filter { it !in emptyCols },
+        )
         val dates = HashMap<Int, DateOrderDetection>()
         for (m in match.matches) {
             if (template[m.templateIndex].type != ColumnType.DATE || m.sourceIndex == null) continue
@@ -75,7 +84,7 @@ object Compiler {
         // Colonne Établissement absente : on cherche le nom dans le titre, la feuille, le nom du fichier
         val estCol = EstablishmentDetector.column(template)?.takeIf { ti -> match.matches.firstOrNull { it.templateIndex == ti }?.sourceIndex == null }
         val guess = estCol?.let { EstablishmentDetector.detect(input.table, input.fileName, template[it]) }
-        return FileAnalysis(input, match, dates, estCol, guess)
+        return FileAnalysis(input, match, dates, estCol, guess, emptyCols)
     }
 
     /** Plan par défaut issu de l'analyse (les correspondances probables doivent être confirmées dans l'interface). */
@@ -324,14 +333,23 @@ object Compiler {
      * les anciennes lignes de cet établissement sont retirées et remplacées par les nouvelles.
      * Renvoie les lignes conservées et, pour chaque établissement remplacé, le nombre d'anciennes lignes retirées.
      */
-    fun dropReplacedEstablishments(existing: List<List<TypedValue>>, added: CompilationOutput, estColumn: Int): Pair<List<List<TypedValue>>, Map<String, Int>> {
+    fun dropReplacedEstablishments(
+        existing: List<List<TypedValue>>, added: CompilationOutput, estColumn: Int, duplicateKeys: List<Int> = emptyList(),
+    ): Pair<List<List<TypedValue>>, Map<String, Int>> {
         val newEst = added.rows.map { it.values.getOrElse(estColumn) { TypedValue.Empty }.display() }.filter { it.isNotBlank() }
             .associateBy { TypeConverter.compactKey(it) }
         if (newEst.isEmpty()) return existing to emptyMap()
+        // Anciennes lignes compilées sans établissement mais identiques à une nouvelle ligne (même élève) : remplacées aussi
+        val newKeys = HashMap<String, String>()
+        if (duplicateKeys.isNotEmpty()) for (r in added.rows) {
+            val est = r.values.getOrElse(estColumn) { TypedValue.Empty }.display()
+            duplicateKey(r.values, duplicateKeys)?.let { if (est.isNotBlank()) newKeys[it] = est }
+        }
         val removed = LinkedHashMap<String, Int>()
         val kept = existing.filter { r ->
-            val k = TypeConverter.compactKey(r.getOrElse(estColumn) { TypedValue.Empty }.display())
-            val name = newEst[k]
+            val est = r.getOrElse(estColumn) { TypedValue.Empty }.display()
+            val name = if (est.isNotBlank()) newEst[TypeConverter.compactKey(est)]
+                else duplicateKey(r, duplicateKeys)?.let { newKeys[it] }
             if (name != null) { removed[name] = (removed[name] ?: 0) + 1; false } else true
         }
         return kept to removed

@@ -68,7 +68,7 @@ data class FileState(
 
     fun unusedHeaders(): List<String> {
         val used = mapping.values.filterNotNull().toSet()
-        return headers.indices.filter { it !in used && headers[it].isNotBlank() }.map { headers[it] }
+        return headers.indices.filter { it !in used && headers[it].isNotBlank() && it !in analysis.emptyColumns }.map { headers[it] }
     }
 }
 
@@ -382,7 +382,7 @@ class CompileViewModel(app: Application) : AndroidViewModel(app) {
                     var kept = existingRows
                     replaced = emptyMap()
                     if (base != null && mode == IncMode.AJOUTER && ec != null && replaceSameEstablishment) {
-                        val (k, r) = Compiler.dropReplacedEstablishments(existingRows, compiled, ec)
+                        val (k, r) = Compiler.dropReplacedEstablishments(existingRows, compiled, ec, keys)
                         kept = k; replaced = r
                     }
                     val raw = if (base != null && mode == IncMode.AJOUTER) Compiler.mergeWithExisting(columns, kept, compiled, keys) else compiled
