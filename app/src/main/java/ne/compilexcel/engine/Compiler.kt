@@ -120,7 +120,8 @@ object Compiler {
             // Bloc de signature en fin de tableau : dernières lignes avec au plus une case utile (« Le Proviseur », nom du signataire)
             val trailingFooter = HashSet<Int>()
             if (template.size >= 3 && t.rows.size >= 3) for (r in t.rows.asReversed()) {
-                if (r.cells.all { it.isBlank() }) continue
+                // Lignes vides ou seulement numérotées (canevas prénuméroté) : traitées plus loin comme lignes vides
+                if (r.cells.all { it.isBlank() || it is RawValue.Number }) continue
                 if (mappedCols.count { !t.cell(r, it).isBlank() } <= 1) trailingFooter += r.lineNumber else break
             }
             val headerKeys = t.headers.map { TypeConverter.compactKey(it) }
