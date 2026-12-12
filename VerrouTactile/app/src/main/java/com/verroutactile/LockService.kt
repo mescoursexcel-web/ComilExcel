@@ -143,8 +143,7 @@ class LockService : Service() {
         }
 
         var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         if (Prefs.keepScreenOn(this)) flags = flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 
         val lp = WindowManager.LayoutParams(
@@ -187,37 +186,64 @@ class LockService : Service() {
         if (keypad != null) return
         val now = SystemClock.elapsedRealtime()
 
+        // Taille réellement disponible (écran visible, en tenant compte de l'orientation)
+        val dm = resources.displayMetrics
+        val availW = if (root.width > 0) root.width else dm.widthPixels
+        val availH = if (root.height > 0) root.height else dm.heightPixels
+        val landscape = availW > availH
+
+        val pad = dp(14)
+        val m = dp(5)                      // marge autour de chaque touche
+        val infoH = if (landscape) 0 else dp(96)   // titre + points + message (portrait)
+        val infoW = if (landscape) dp(150) else 0
+        val safety = dp(24)
+        // Plus grande touche qui tienne en hauteur (4 rangées) et en largeur (3 colonnes)
+        val byH = (availH - 2 * pad - infoH - safety) / 4 - 2 * m
+        val byW = (availW - 2 * pad - infoW - safety) / 3 - 2 * m
+        val k = minOf(dp(66), byH, byW).coerceAtLeast(dp(36))
+
         val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(20), dp(24), dp(20))
+            orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(pad, pad, pad, pad)
             background = GradientDrawable().apply {
                 cornerRadius = dp(24).toFloat()
                 setColor(Color.argb(235, 15, 30, 70))
             }
             isClickable = true // les touchers sur le fond du panneau ne passent pas
         }
-        panel.addView(label("Code parent", 20f, true))
-        dots = label("○ ○ ○ ○", 28f, true).also {
-            (it.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(8)
-            panel.addView(it)
+
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
         }
-        message = label("", 14f, false).apply { setTextColor(Color.parseColor("#FCA5A5")) }
-        panel.addView(message)
+        info.addView(label("Code parent", 18f, true))
+        dots = label("○ ○ ○ ○", 26f, true).also {
+            (it.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(4)
+            info.addView(it)
+        }
+        message = label("", 13f, false).apply { setTextColor(Color.parseColor("#FCA5A5")) }
+        info.addView(message)
+        panel.addView(info, LinearLayout.LayoutParams(
+            if (landscape) infoW else LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { if (landscape) rightMargin = dp(8) })
 
         if (now < lockedOutUntil) {
             val s = ((lockedOutUntil - now) / 1000) + 1
             message?.text = "Trop d'essais. Réessayez dans $s s."
         } else {
+            val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val keys = listOf(
                 listOf("1", "2", "3"), listOf("4", "5", "6"),
                 listOf("7", "8", "9"), listOf("✕", "0", "⌫")
             )
             for (row in keys) {
                 val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                for (k in row) line.addView(key(k))
-                panel.addView(line)
+                for (t in row) line.addView(key(t, k, m))
+                grid.addView(line)
             }
+            panel.addView(grid)
         }
 
         val lp = FrameLayout.LayoutParams(
@@ -229,6 +255,15 @@ class LockService : Service() {
         keypad = panel
         typed.clear()
         resetKeypadTimer()
+    }
+
+    /** Si le téléphone tourne pendant que le clavier est affiché, on le redessine à la bonne taille. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (keypad != null) {
+            hideKeypad()
+            handler.postDelayed({ showKeypad() }, 350)
+        }
     }
 
     private fun hideKeypad() {
@@ -273,9 +308,9 @@ class LockService : Service() {
         }
     }
 
-    private fun key(k: String): TextView = TextView(this).apply {
+    private fun key(k: String, size: Int, m: Int): TextView = TextView(this).apply {
         text = k
-        textSize = 24f
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size * 0.38f)
         setTextColor(Color.WHITE)
         gravity = Gravity.CENTER
         typeface = Typeface.DEFAULT_BOLD
@@ -283,7 +318,7 @@ class LockService : Service() {
             shape = GradientDrawable.OVAL
             setColor(Color.argb(60, 255, 255, 255))
         }
-        layoutParams = LinearLayout.LayoutParams(dp(66), dp(66)).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) }
+        layoutParams = LinearLayout.LayoutParams(size, size).apply { setMargins(m, m, m, m) }
         setOnClickListener { onKey(k) }
     }
 
