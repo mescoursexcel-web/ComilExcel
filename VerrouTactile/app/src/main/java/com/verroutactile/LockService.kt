@@ -241,9 +241,9 @@ class LockService : Service() {
             for (row in keys) {
                 val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 for (t in row) line.addView(key(t, k, m))
-                grid.addView(line)
+                grid.addView(line, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             }
-            panel.addView(grid)
+            panel.addView(grid, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
         val lp = FrameLayout.LayoutParams(
