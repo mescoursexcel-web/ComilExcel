@@ -1,0 +1,42 @@
+name: Verrou Tactile – Construire l'APK
+
+on:
+  push:
+    paths:
+      - "VerrouTactile/**"
+      - ".github/workflows/verrou-tactile.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: VerrouTactile
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Construction de l'APK
+        run: chmod +x gradlew && ./gradlew assembleRelease --stacktrace
+      - name: Renommer l'APK
+        run: cp app/build/outputs/apk/release/app-release.apk VerrouTactile.apk
+      - uses: actions/upload-artifact@v6
+        with:
+          name: VerrouTactile-apk
+          path: VerrouTactile/VerrouTactile.apk
+      - name: Publier l'APK (page Releases)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: verrou-tactile
+          name: Verrou Tactile – dernière version
+          body: APK de Verrou Tactile construit automatiquement à partir du dernier envoi sur main.
+          files: VerrouTactile/VerrouTactile.apk
+          make_latest: false

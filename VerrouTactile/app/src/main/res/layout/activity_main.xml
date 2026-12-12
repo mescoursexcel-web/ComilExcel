@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <!-- En-tête -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#1E3A8A"
+            android:orientation="vertical"
+            android:padding="24dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Verrou Tactile"
+                android:textColor="#FFFFFF"
+                android:textSize="26sp"
+                android:textStyle="bold" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="La vidéo continue, l'écran ne réagit plus aux doigts."
+                android:textColor="#CBD5E1"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <!-- 1. Autorisation -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/card"
+                android:orientation="vertical"
+                android:padding="16dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="1. Autorisation"
+                    android:textColor="#0F1E46"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/txtPermission"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textSize="14sp" />
+                <Button
+                    android:id="@+id/btnPermission"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Autoriser l'affichage par-dessus les applis" />
+            </LinearLayout>
+
+            <!-- 2. Code parent -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/card"
+                android:orientation="vertical"
+                android:padding="16dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="2. Code parent (4 chiffres)"
+                    android:textColor="#0F1E46"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/txtPin"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textSize="14sp" />
+                <EditText
+                    android:id="@+id/editPin"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:hint="Nouveau code"
+                    android:inputType="numberPassword"
+                    android:maxLength="4" />
+                <Button
+                    android:id="@+id/btnSavePin"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Enregistrer le code" />
+            </LinearLayout>
+
+            <!-- 3. Réglages -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/card"
+                android:orientation="vertical"
+                android:padding="16dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="3. Délai avant verrouillage"
+                    android:textColor="#0F1E46"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Le temps de lancer la vidéo en plein écran."
+                    android:textSize="13sp" />
+                <RadioGroup
+                    android:id="@+id/groupDelay"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+                    <RadioButton android:id="@+id/delay3" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="3 s" />
+                    <RadioButton android:id="@+id/delay5" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="5 s" />
+                    <RadioButton android:id="@+id/delay10" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="10 s" />
+                </RadioGroup>
+                <CheckBox
+                    android:id="@+id/chkScreenOn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Garder l'écran allumé pendant le verrouillage" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnLock"
+                android:layout_width="match_parent"
+                android:layout_height="64dp"
+                android:layout_marginTop="18dp"
+                android:backgroundTint="#0D9488"
+                android:text="Verrouiller l'écran"
+                android:textColor="#FFFFFF"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnStop"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Arrêter le service" />
+
+            <!-- Mode d'emploi -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:lineSpacingExtra="4dp"
+                android:text="Mode d'emploi\n\n• Le plus pratique : ajoutez la tuile « Verrou tactile » dans les réglages rapides (glissez deux fois vers le bas, touchez le crayon). Pendant la vidéo, touchez la tuile : l'écran se verrouille après le délai.\n\n• Pour déverrouiller : appuyez 2 secondes sur le petit cadenas en haut à droite, puis tapez le code parent.\n\n• Astuce : activez aussi l'« Épinglage d'application » d'Android (Paramètres › Sécurité) pour bloquer les boutons Accueil et Retour.\n\n• Code oublié ? Redémarrez le téléphone : le verrou disparaît."
+                android:textColor="#334155"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

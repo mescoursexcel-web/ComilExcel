@@ -2,6 +2,9 @@ name: Construire l'APK
 
 on:
   push:
+    paths-ignore:
+      - "VerrouTactile/**"
+      - ".github/workflows/verrou-tactile.yml"
   workflow_dispatch:
 
 permissions:
