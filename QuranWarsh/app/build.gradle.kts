@@ -33,7 +33,10 @@ android {
         debug { signingConfig = signing }
         release {
             signingConfig = signing
-            isMinifyEnabled = false
+            // R8 : retire le code inutilisé (icônes, bibliothèques) pour un APK beaucoup plus léger.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
     compileOptions {
