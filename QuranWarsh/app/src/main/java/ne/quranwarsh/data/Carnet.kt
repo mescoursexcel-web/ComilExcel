@@ -11,10 +11,29 @@ import java.util.Calendar
 data class Favori(val sourate: Int, val verset: Int, val collection: String, val date: Long)
 data class Note(val sourate: Int, val verset: Int, val texte: String, val date: Long)
 data class Signet(val id: Long, val nom: String, val sourate: Int, val verset: Int, val page: Int, val date: Long)
+data class VersetAppris(val sourate: Int, val verset: Int, val boite: Int, val prochaine: Long, val derniere: Long, val debut: Long, val nb: Int)
+data class SeanceHifz(val id: Long, val date: Long, val sourate: Int, val de: Int, val a: Int, val type: String, val note: Int)
+
+/**
+ * Révision espacée (méthode des boîtes de Leitner).
+ * Note : 2 = bien récité, 1 = hésitant, 0 = à revoir.
+ * Boîte 0 → révision le lendemain ; plus la boîte est haute, plus la révision suivante est lointaine.
+ */
+object Revision {
+    val JOURS = intArrayOf(1, 1, 3, 7, 14, 30, 60)
+    const val BOITE_SOLIDE = 4
+    fun nouvelleBoite(ancienne: Int?, note: Int): Int = when (note) {
+        2 -> ((ancienne ?: 0) + 1).coerceAtMost(JOURS.size - 1)
+        1 -> (ancienne ?: 0).coerceAtLeast(0).let { if (ancienne == null) 0 else (it - 1).coerceAtLeast(0) }
+        else -> 0
+    }
+    fun intervalle(boite: Int, note: Int): Long = if (note < 2) 1L else JOURS[boite].toLong()
+}
+
 data class Passage(val id: Long, val sourate: Int, val verset: Int, val page: Int, val mode: String, val date: Long)
 
 /** Données personnelles (favoris, notes, signets, historique, pages lues), stockées sur le téléphone. */
-class Carnet(context: Context) : SQLiteOpenHelper(context, "carnet.db", null, 1) {
+class Carnet(context: Context) : SQLiteOpenHelper(context, "carnet.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE favoris(sourate INTEGER NOT NULL, verset INTEGER NOT NULL, collection TEXT NOT NULL, date INTEGER NOT NULL, PRIMARY KEY(sourate, verset, collection))")
@@ -22,9 +41,55 @@ class Carnet(context: Context) : SQLiteOpenHelper(context, "carnet.db", null, 1)
         db.execSQL("CREATE TABLE signets(id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, sourate INTEGER NOT NULL, verset INTEGER NOT NULL, page INTEGER NOT NULL, date INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE historique(id INTEGER PRIMARY KEY AUTOINCREMENT, sourate INTEGER NOT NULL, verset INTEGER NOT NULL, page INTEGER NOT NULL, mode TEXT NOT NULL, date INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE pages_lues(page INTEGER PRIMARY KEY, date INTEGER NOT NULL)")
+        creerTablesHifz(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) creerTablesHifz(db)
+    }
+
+    private fun creerTablesHifz(db: SQLiteDatabase) {
+        // Un verset appris : sa « boîte » de révision (0 à 6) et la date (jour) de la prochaine révision.
+        db.execSQL("CREATE TABLE IF NOT EXISTS hifz(sourate INTEGER NOT NULL, verset INTEGER NOT NULL, boite INTEGER NOT NULL, prochaine INTEGER NOT NULL, derniere INTEGER NOT NULL, debut INTEGER NOT NULL, nb INTEGER NOT NULL, PRIMARY KEY(sourate, verset))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS hifz_sessions(id INTEGER PRIMARY KEY AUTOINCREMENT, date INTEGER NOT NULL, sourate INTEGER NOT NULL, de INTEGER NOT NULL, a INTEGER NOT NULL, type TEXT NOT NULL, note INTEGER NOT NULL)")
+    }
+
+    // ---------- Mémorisation (hifz) ----------
+    fun hifz(): List<VersetAppris> = readableDatabase.rawQuery(
+        "SELECT sourate, verset, boite, prochaine, derniere, debut, nb FROM hifz", null
+    ).use { c -> buildList { while (c.moveToNext()) add(VersetAppris(c.getInt(0), c.getInt(1), c.getInt(2), c.getLong(3), c.getLong(4), c.getLong(5), c.getInt(6))) } }
+
+    fun sessionsHifz(limite: Int = 300): List<SeanceHifz> = readableDatabase.rawQuery(
+        "SELECT id, date, sourate, de, a, type, note FROM hifz_sessions ORDER BY date DESC LIMIT $limite", null
+    ).use { c -> buildList { while (c.moveToNext()) add(SeanceHifz(c.getLong(0), c.getLong(1), c.getInt(2), c.getInt(3), c.getInt(4), c.getString(5), c.getInt(6))) } }
+
+    /** Enregistre une séance (apprentissage ou révision) et met à jour la planification de chaque verset. */
+    fun enregistrerSeance(sourate: Int, de: Int, a: Int, type: String, note: Int, aujourdhui: Long) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (v in de..a) {
+                val ancien = db.rawQuery("SELECT boite, debut, nb FROM hifz WHERE sourate=? AND verset=?", arrayOf("$sourate", "$v"))
+                    .use { c -> if (c.moveToFirst()) Triple(c.getInt(0), c.getLong(1), c.getInt(2)) else null }
+                val boite = Revision.nouvelleBoite(ancien?.first, note)
+                db.insertWithOnConflict("hifz", null, ContentValues().apply {
+                    put("sourate", sourate); put("verset", v); put("boite", boite)
+                    put("prochaine", aujourdhui + Revision.intervalle(boite, note)); put("derniere", aujourdhui)
+                    put("debut", ancien?.second ?: aujourdhui); put("nb", (ancien?.third ?: 0) + 1)
+                }, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.insert("hifz_sessions", null, ContentValues().apply {
+                put("date", System.currentTimeMillis()); put("sourate", sourate); put("de", de); put("a", a)
+                put("type", type); put("note", note)
+            })
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    /** Retire des versets du suivi (pour recommencer leur apprentissage). */
+    fun oublier(sourate: Int, de: Int, a: Int) {
+        writableDatabase.delete("hifz", "sourate=? AND verset BETWEEN ? AND ?", arrayOf("$sourate", "$de", "$a"))
+    }
 
     // ---------- Favoris ----------
     fun favoris(): List<Favori> = readableDatabase.rawQuery(
@@ -126,6 +191,12 @@ class Carnet(context: Context) : SQLiteOpenHelper(context, "carnet.db", null, 1)
         o.put("notes", JSONArray().apply { notes().forEach { put(JSONObject().put("sourate", it.sourate).put("verset", it.verset).put("texte", it.texte).put("date", it.date)) } })
         o.put("signets", JSONArray().apply { signets().forEach { put(JSONObject().put("nom", it.nom).put("sourate", it.sourate).put("verset", it.verset).put("page", it.page).put("date", it.date)) } })
         o.put("historique", JSONArray().apply { historique(300).forEach { put(JSONObject().put("sourate", it.sourate).put("verset", it.verset).put("page", it.page).put("mode", it.mode).put("date", it.date)) } })
+        o.put("hifz", JSONArray().apply {
+            hifz().forEach { put(JSONObject().put("sourate", it.sourate).put("verset", it.verset).put("boite", it.boite).put("prochaine", it.prochaine).put("derniere", it.derniere).put("debut", it.debut).put("nb", it.nb)) }
+        })
+        o.put("hifz_sessions", JSONArray().apply {
+            sessionsHifz(5000).forEach { put(JSONObject().put("date", it.date).put("sourate", it.sourate).put("de", it.de).put("a", it.a).put("type", it.type).put("note", it.note)) }
+        })
         o.put("pages_lues", JSONArray().apply {
             readableDatabase.rawQuery("SELECT page, date FROM pages_lues", null).use { c ->
                 while (c.moveToNext()) put(JSONObject().put("page", c.getInt(0)).put("date", c.getLong(1)))
@@ -141,7 +212,7 @@ class Carnet(context: Context) : SQLiteOpenHelper(context, "carnet.db", null, 1)
         var n = 0
         db.beginTransaction()
         try {
-            listOf("favoris", "notes", "signets", "historique", "pages_lues").forEach { db.delete(it, null, null) }
+            listOf("favoris", "notes", "signets", "historique", "pages_lues", "hifz", "hifz_sessions").forEach { db.delete(it, null, null) }
             fun tab(nom: String, f: (JSONObject) -> ContentValues) {
                 val a = o.optJSONArray(nom) ?: return
                 for (i in 0 until a.length()) { db.insertWithOnConflict(nom, null, f(a.getJSONObject(i)), SQLiteDatabase.CONFLICT_REPLACE); n++ }
@@ -151,6 +222,8 @@ class Carnet(context: Context) : SQLiteOpenHelper(context, "carnet.db", null, 1)
             tab("signets") { ContentValues().apply { put("nom", it.optString("nom")); put("sourate", it.getInt("sourate")); put("verset", it.getInt("verset")); put("page", it.getInt("page")); put("date", it.optLong("date")) } }
             tab("historique") { ContentValues().apply { put("sourate", it.getInt("sourate")); put("verset", it.getInt("verset")); put("page", it.getInt("page")); put("mode", it.optString("mode", "lecture")); put("date", it.optLong("date")) } }
             tab("pages_lues") { ContentValues().apply { put("page", it.getInt("page")); put("date", it.optLong("date")) } }
+            tab("hifz") { ContentValues().apply { put("sourate", it.getInt("sourate")); put("verset", it.getInt("verset")); put("boite", it.optInt("boite")); put("prochaine", it.optLong("prochaine")); put("derniere", it.optLong("derniere")); put("debut", it.optLong("debut")); put("nb", it.optInt("nb")) } }
+            tab("hifz_sessions") { ContentValues().apply { put("date", it.optLong("date")); put("sourate", it.getInt("sourate")); put("de", it.getInt("de")); put("a", it.getInt("a")); put("type", it.optString("type", "revision")); put("note", it.optInt("note")) } }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()

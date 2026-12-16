@@ -30,6 +30,8 @@ import ne.quranwarsh.data.Coran
 import ne.quranwarsh.ui.AppViewModel
 import ne.quranwarsh.ui.ecrans.EcranAccueil
 import ne.quranwarsh.ui.ecrans.EcranAudio
+import ne.quranwarsh.ui.ecrans.EcranHifz
+import ne.quranwarsh.ui.ecrans.EcranSeanceHifz
 import ne.quranwarsh.ui.ecrans.EcranCarnet
 import ne.quranwarsh.ui.ecrans.EcranIndex
 import ne.quranwarsh.ui.ecrans.EcranLecture
@@ -108,5 +110,16 @@ private fun Navigation(vm: AppViewModel, coran: Coran) {
         ) { e -> EcranCarnet(vm, coran, nav, e.arguments?.getInt("onglet") ?: 0) }
         composable("parametres") { EcranParametres(vm, coran, nav) }
         composable("audio") { EcranAudio(vm, coran, nav) }
+        composable("hifz") { EcranHifz(vm, coran, nav) }
+        composable(
+            "hifz/seance/{s}/{de}/{a}/{type}",
+            arguments = listOf(
+                navArgument("s") { type = NavType.IntType }, navArgument("de") { type = NavType.IntType },
+                navArgument("a") { type = NavType.IntType }, navArgument("type") { type = NavType.StringType },
+            )
+        ) { e ->
+            val a = e.arguments
+            EcranSeanceHifz(vm, coran, nav, a?.getInt("s") ?: 1, a?.getInt("de") ?: 1, a?.getInt("a") ?: 1, a?.getString("type") ?: "nouveau")
+        }
     }
 }

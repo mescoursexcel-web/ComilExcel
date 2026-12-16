@@ -15,6 +15,15 @@ data class Reglages(
     val vitesse: Float = 1f,
     val lectureContinue: Boolean = true,
     val suivreAudio: Boolean = true,
+    // Mémorisation
+    val hifzVersetsParJour: Int = 5,
+    val hifzRevisionsParJour: Int = 20,
+    val hifzProgramme: String = "amma",      // amma (114 → 78), debut (1 → 114), fin (114 → 1), choix
+    val hifzChoix: String = "",              // numéros de sourates séparés par des virgules (programme « choix »)
+    val hifzRepetitions: Int = 3,
+    // Rappel quotidien
+    val rappelActif: Boolean = false,
+    val rappelMinutes: Int = 20 * 60,
     // Dernière lecture
     val dernierMode: String = "",
     val derniereSourate: Int = 1,
@@ -36,6 +45,13 @@ class StockReglages(context: Context) {
         vitesse = sp.getFloat("vitesse", 1f),
         lectureContinue = sp.getBoolean("lectureContinue", true),
         suivreAudio = sp.getBoolean("suivreAudio", true),
+        hifzVersetsParJour = sp.getInt("hifzVersetsParJour", 5),
+        hifzRevisionsParJour = sp.getInt("hifzRevisionsParJour", 20),
+        hifzProgramme = sp.getString("hifzProgramme", "amma") ?: "amma",
+        hifzChoix = sp.getString("hifzChoix", "") ?: "",
+        hifzRepetitions = sp.getInt("hifzRepetitions", 3),
+        rappelActif = sp.getBoolean("rappelActif", false),
+        rappelMinutes = sp.getInt("rappelMinutes", 20 * 60),
         dernierMode = sp.getString("dernierMode", "") ?: "",
         derniereSourate = sp.getInt("derniereSourate", 1),
         dernierVerset = sp.getInt("dernierVerset", 1),
@@ -54,6 +70,13 @@ class StockReglages(context: Context) {
             .putFloat("vitesse", r.vitesse)
             .putBoolean("lectureContinue", r.lectureContinue)
             .putBoolean("suivreAudio", r.suivreAudio)
+            .putInt("hifzVersetsParJour", r.hifzVersetsParJour)
+            .putInt("hifzRevisionsParJour", r.hifzRevisionsParJour)
+            .putString("hifzProgramme", r.hifzProgramme)
+            .putString("hifzChoix", r.hifzChoix)
+            .putInt("hifzRepetitions", r.hifzRepetitions)
+            .putBoolean("rappelActif", r.rappelActif)
+            .putInt("rappelMinutes", r.rappelMinutes)
             .putString("dernierMode", r.dernierMode)
             .putInt("derniereSourate", r.derniereSourate)
             .putInt("dernierVerset", r.dernierVerset)
@@ -66,6 +89,9 @@ class StockReglages(context: Context) {
         .put("modeDefaut", r.modeDefaut).put("objectifPages", r.objectifPages).put("ecranAllume", r.ecranAllume)
         .put("recitateur", r.recitateur).put("vitesse", r.vitesse.toDouble())
         .put("lectureContinue", r.lectureContinue).put("suivreAudio", r.suivreAudio)
+        .put("hifzVersetsParJour", r.hifzVersetsParJour).put("hifzRevisionsParJour", r.hifzRevisionsParJour)
+        .put("hifzProgramme", r.hifzProgramme).put("hifzChoix", r.hifzChoix).put("hifzRepetitions", r.hifzRepetitions)
+        .put("rappelActif", r.rappelActif).put("rappelMinutes", r.rappelMinutes)
         .put("dernierMode", r.dernierMode).put("derniereSourate", r.derniereSourate)
         .put("dernierVerset", r.dernierVerset).put("dernierePage", r.dernierePage)
 
@@ -80,6 +106,13 @@ class StockReglages(context: Context) {
         vitesse = o.optDouble("vitesse", actuel.vitesse.toDouble()).toFloat(),
         lectureContinue = o.optBoolean("lectureContinue", actuel.lectureContinue),
         suivreAudio = o.optBoolean("suivreAudio", actuel.suivreAudio),
+        hifzVersetsParJour = o.optInt("hifzVersetsParJour", actuel.hifzVersetsParJour),
+        hifzRevisionsParJour = o.optInt("hifzRevisionsParJour", actuel.hifzRevisionsParJour),
+        hifzProgramme = o.optString("hifzProgramme", actuel.hifzProgramme),
+        hifzChoix = o.optString("hifzChoix", actuel.hifzChoix),
+        hifzRepetitions = o.optInt("hifzRepetitions", actuel.hifzRepetitions),
+        rappelActif = o.optBoolean("rappelActif", actuel.rappelActif),
+        rappelMinutes = o.optInt("rappelMinutes", actuel.rappelMinutes),
         dernierMode = o.optString("dernierMode", actuel.dernierMode),
         derniereSourate = o.optInt("derniereSourate", actuel.derniereSourate).coerceIn(1, 114),
         dernierVerset = o.optInt("dernierVerset", actuel.dernierVerset).coerceAtLeast(1),

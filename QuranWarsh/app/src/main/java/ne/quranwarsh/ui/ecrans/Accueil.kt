@@ -156,6 +156,26 @@ fun EcranAccueil(vm: AppViewModel, coran: Coran, nav: NavHostController) {
                 }
             }
 
+            // Mémorisation
+            val hifz by vm.hifz.collectAsState()
+            if (hifz.versetsAppris > 0 || hifz.prochain != null) {
+                Card(Modifier.clickable { nav.navigate("hifz") }) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Psychology, null, tint = pal.or)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Mémorisation", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                (if (hifz.nbDus > 0) "${hifz.nbDus} versets à réviser" else "Révisions à jour") +
+                                    (hifz.prochain?.let { " · à apprendre : ${coran.sourate(it.sourate).nomLat} ${it.de}–${it.a}" } ?: ""),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Text("${hifz.versetsAppris}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+
             // Verset du jour (texte authentique tiré de la base vérifiée)
             citation?.let { v ->
                 Card(colors = CardDefaults.cardColors(containerColor = pal.page)) {
@@ -188,7 +208,7 @@ fun EcranAccueil(vm: AppViewModel, coran: Coran, nav: NavHostController) {
                 Tuile("Favoris", Icons.Filled.Star) { nav.navigate("carnet?onglet=0") },
                 Tuile("Signets", Icons.Filled.Bookmark) { nav.navigate("carnet?onglet=2") },
                 Tuile("Historique", Icons.Filled.History) { nav.navigate("carnet?onglet=3") },
-                Tuile("Paramètres", Icons.Filled.Settings) { nav.navigate("parametres") },
+                Tuile("Mémorisation", Icons.Filled.Psychology) { nav.navigate("hifz") },
             )
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = 3) {
                 tuiles.forEach { t -> CarteTuile(t, Modifier.weight(1f)) }
@@ -228,7 +248,6 @@ fun EcranAccueil(vm: AppViewModel, coran: Coran, nav: NavHostController) {
             Text("Prochaines versions", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Bientot("Tajwid", Icons.Filled.School, Modifier.weight(1f))
-                Bientot("Mémorisation", Icons.Filled.Psychology, Modifier.weight(1f))
                 Bientot("Traduction", Icons.Filled.Translate, Modifier.weight(1f))
             }
             Spacer(Modifier.navigationBarsPadding().height(8.dp))

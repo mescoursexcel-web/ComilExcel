@@ -29,9 +29,13 @@ data class Repetition(
     val fois: Int,
     val faites: Int = 0,
     val pauseALaFin: Boolean = false,
+    /** Vrai : chaque verset est répété « fois » fois avant de passer au suivant (mémorisation). */
+    val parVerset: Boolean = false,
+    val courant: Int = de,
 ) {
     val libelle: String
         get() {
+            if (parVerset) return "verset $courant (${faites + 1}/${if (fois == 0) "∞" else fois}) · chacun des versets $de à $a"
             val plage = if (de == a) "verset $de" else "versets $de à $a"
             val n = if (fois == 0) "en boucle" else if (fois == 1) "une fois" else "${faites + 1}/$fois"
             return "$plage · $n"
@@ -263,7 +267,23 @@ object LecteurAudio {
                     val v = m?.versetA(pos) ?: 0
                     val rep = e.repetition
                     var nouvelleRep = rep
-                    if (m != null && rep != null && p.isPlaying && rep.sourate == e.sourate && v >= rep.de &&
+                    if (m != null && rep != null && rep.parVerset && p.isPlaying && rep.sourate == e.sourate) {
+                        val c = rep.courant
+                        when {
+                            (v == c && pos >= m.fin(c) - 40) || v == c + 1 -> {
+                                val faites = rep.faites + 1
+                                nouvelleRep = when {
+                                    rep.fois == 0 || faites < rep.fois -> { p.seekTo(m.debut(c)); rep.copy(faites = faites) }
+                                    c < rep.a -> rep.copy(courant = c + 1, faites = 0)
+                                    else -> { if (rep.pauseALaFin) { p.pause(); p.seekTo(m.debut(rep.a)) }; null }
+                                }
+                            }
+                            // Saut manuel vers un autre verset de la plage : la répétition reprend à partir de lui.
+                            v in (c + 2)..rep.a || v in rep.de until (c - 1) -> nouvelleRep = rep.copy(courant = v, faites = 0)
+                            // Saut hors de la plage : retour au verset en cours.
+                            v != 0 && (v < rep.de || v > rep.a + 1) -> p.seekTo(m.debut(c))
+                        }
+                    } else if (m != null && rep != null && p.isPlaying && rep.sourate == e.sourate && v >= rep.de &&
                         (pos >= m.fin(rep.a) - 40 || v > rep.a)
                     ) {
                         val faites = rep.faites + 1

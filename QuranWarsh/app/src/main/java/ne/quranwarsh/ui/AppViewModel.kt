@@ -18,6 +18,11 @@ import kotlinx.coroutines.withContext
 import ne.quranwarsh.data.Carnet
 import ne.quranwarsh.data.Coran
 import ne.quranwarsh.data.Favori
+import ne.quranwarsh.data.Hifz
+import ne.quranwarsh.data.PassageHifz
+import ne.quranwarsh.data.SeanceHifz
+import ne.quranwarsh.data.TableauHifz
+import ne.quranwarsh.data.VersetAppris
 import ne.quranwarsh.data.Normalisation
 import ne.quranwarsh.data.Note
 import ne.quranwarsh.data.Passage
@@ -68,6 +73,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val historique: StateFlow<List<Passage>> = _historique.asStateFlow()
     private val _stats = MutableStateFlow(Statistiques())
     val stats: StateFlow<Statistiques> = _stats.asStateFlow()
+    private val _hifz = MutableStateFlow(TableauHifz())
+    val hifz: StateFlow<TableauHifz> = _hifz.asStateFlow()
+    private val _appris = MutableStateFlow<Map<Int, VersetAppris>>(emptyMap())
+    val appris: StateFlow<Map<Int, VersetAppris>> = _appris.asStateFlow()
+    private val _seancesHifz = MutableStateFlow<List<SeanceHifz>>(emptyList())
+    val seancesHifz: StateFlow<List<SeanceHifz>> = _seancesHifz.asStateFlow()
+
     private val _versetDuJour = MutableStateFlow<Verset?>(null)
     val versetDuJour: StateFlow<Verset?> = _versetDuJour.asStateFlow()
 
@@ -128,7 +140,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _signets.value = carnet.signets()
             _historique.value = carnet.historique()
             _stats.value = Statistiques(carnet.nbPagesLues(), carnet.nbPagesLuesAujourdhui(), carnet.pagesParJour())
+            rafraichirHifz()
         }
+    }
+
+    private fun rafraichirHifz() {
+        val c = _coran.value ?: return
+        val r = _reglages.value
+        val appris = carnet.hifz()
+        val seances = carnet.sessionsHifz(2000)
+        _appris.value = appris.associateBy { it.sourate * 1000 + it.verset }
+        _seancesHifz.value = seances
+        _hifz.value = Hifz.tableau(c, appris, seances, Hifz.ordre(r.hifzProgramme, r.hifzChoix), r.hifzVersetsParJour)
+    }
+
+    // ---------- Mémorisation ----------
+    fun enregistrerSeance(p: PassageHifz, type: String, note: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            carnet.enregistrerSeance(p.sourate, p.de, p.a, type, note, Hifz.aujourdhui()); rafraichirHifz()
+        }
+    }
+
+    fun oublier(p: PassageHifz) {
+        viewModelScope.launch(Dispatchers.IO) { carnet.oublier(p.sourate, p.de, p.a); rafraichirHifz() }
+    }
+
+    fun reglerHifz(f: (Reglages) -> Reglages) {
+        modifierReglages(f)
+        viewModelScope.launch(Dispatchers.IO) { rafraichirHifz() }
     }
 
     // ---------- Réglages ----------
