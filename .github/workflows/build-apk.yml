@@ -5,6 +5,8 @@ on:
     paths-ignore:
       - "VerrouTactile/**"
       - ".github/workflows/verrou-tactile.yml"
+      - "QuranWarsh/**"
+      - ".github/workflows/quran-warsh.yml"
   workflow_dispatch:
 
 permissions:

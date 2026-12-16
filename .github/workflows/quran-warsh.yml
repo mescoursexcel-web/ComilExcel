@@ -1,0 +1,63 @@
+name: AL-QURAN WARSH – Construire l'APK
+
+on:
+  push:
+    paths:
+      - "QuranWarsh/**"
+      - ".github/workflows/quran-warsh.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: QuranWarsh
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Contrôle du texte coranique (base reconstruite et comparée)
+        run: |
+          python3 outils/construire_base.py donnees/warshData_v10.json /tmp/controle.db /tmp/IntegriteCoran.kt
+          diff /tmp/IntegriteCoran.kt app/src/main/java/ne/quranwarsh/data/IntegriteCoran.kt
+          python3 outils/verifier_base.py app/src/main/assets/quran_warsh.db donnees/warshData_v10.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Clé de signature (secret du dépôt, si présent)
+        working-directory: .
+        env:
+          CX_KEYSTORE_B64: ${{ secrets.CX_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$CX_KEYSTORE_B64" ]; then
+            KEY=$(printf '%s' "$CX_KEYSTORE_B64" | tr -d ' \r\t' | grep -oE '[A-Za-z0-9+/=]{200,}' | head -n 1)
+            if [ -n "$KEY" ] && printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/cle.jks"; then
+              echo "CX_KEYSTORE_PATH=$RUNNER_TEMP/cle.jks" >> "$GITHUB_ENV"
+            fi
+          fi
+      - name: Construction de l'APK
+        env:
+          CX_KEYSTORE_PASSWORD: ${{ secrets.CX_KEYSTORE_PASSWORD }}
+        run: chmod +x gradlew && ./gradlew assembleRelease --stacktrace
+      - name: Renommer l'APK
+        run: cp app/build/outputs/apk/release/app-release.apk AL-QURAN-WARSH.apk
+      - uses: actions/upload-artifact@v6
+        with:
+          name: AL-QURAN-WARSH-apk
+          path: QuranWarsh/AL-QURAN-WARSH.apk
+      - name: Publier l'APK (page Releases)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: quran-warsh
+          name: AL-QURAN WARSH – dernière version
+          body: APK d'AL-QURAN WARSH (riwaya Warsh ‘an Nafi‘) construit automatiquement à partir du dernier envoi sur main.
+          files: QuranWarsh/AL-QURAN-WARSH.apk
+          make_latest: false
