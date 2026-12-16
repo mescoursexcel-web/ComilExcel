@@ -27,10 +27,14 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +69,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import kotlinx.coroutines.launch
+import ne.quranwarsh.audio.LecteurAudio
 import ne.quranwarsh.data.Coran
 import ne.quranwarsh.data.Verset
 import ne.quranwarsh.ui.AppViewModel
@@ -78,6 +83,7 @@ fun EcranMushaf(vm: AppViewModel, coran: Coran, nav: NavHostController, pageInit
     var pleinEcran by rememberSaveable { mutableStateOf(false) }
     var selection by remember { mutableStateOf<Verset?>(null) }
     var allerA by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
     val portee = rememberCoroutineScope()
     val context = LocalContext.current
     val page = etat.currentPage + 1
@@ -88,6 +94,14 @@ fun EcranMushaf(vm: AppViewModel, coran: Coran, nav: NavHostController, pageInit
 
     LaunchedEffect(etat) {
         snapshotFlow { etat.settledPage }.collect { vm.positionMushaf(it + 1) }
+    }
+
+    // Verset en cours de récitation : surligné, et la page tourne toute seule si l'option est active.
+    val audio by LecteurAudio.etat.collectAsState()
+    val recite = if (audio.actif && audio.verset > 0) coran.verset(audio.sourate, audio.verset) else null
+    LaunchedEffect(recite?.page) {
+        val p = recite?.page ?: return@LaunchedEffect
+        if (r.suivreAudio && audio.enLecture && p != etat.currentPage + 1) etat.animateScrollToPage(p - 1)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -103,37 +117,43 @@ fun EcranMushaf(vm: AppViewModel, coran: Coran, nav: NavHostController, pageInit
                     IconButton(onClick = { vm.modifierReglages { it.copy(tailleMushaf = (it.tailleMushaf + 1f).coerceAtMost(40f)) } }) {
                         Icon(Icons.Filled.TextIncrease, "Agrandir")
                     }
-                    IconButton(onClick = { allerA = true }) { Icon(Icons.Filled.FindInPage, "Aller à la page") }
-                    IconButton(onClick = {
-                        vm.ajouterSignet("Page $page · ${coran.sourate(premier.sourate).nomLat}", premier)
-                        Toast.makeText(context, "Signet placé sur la page $page", Toast.LENGTH_SHORT).show()
-                    }) { Icon(Icons.Filled.Bookmark, "Signet") }
-                    IconButton(onClick = { nav.navigate("lecture/${premier.sourate}/${premier.numero}") }) {
-                        Icon(Icons.Filled.ViewAgenda, "Mode lecture")
+                    IconButton(onClick = { vm.ecouter(premier.sourate, premier.numero) }) { Icon(Icons.Filled.Headphones, "Écouter cette page") }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Plus") }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem(text = { Text("Aller à la page…") }, leadingIcon = { Icon(Icons.Filled.FindInPage, null) },
+                                onClick = { menu = false; allerA = true })
+                            DropdownMenuItem(text = { Text("Placer un signet sur cette page") }, leadingIcon = { Icon(Icons.Filled.Bookmark, null) },
+                                onClick = {
+                                    menu = false
+                                    vm.ajouterSignet("Page $page · ${coran.sourate(premier.sourate).nomLat}", premier)
+                                    Toast.makeText(context, "Signet placé sur la page $page", Toast.LENGTH_SHORT).show()
+                                })
+                            DropdownMenuItem(text = { Text("Mode lecture") }, leadingIcon = { Icon(Icons.Filled.ViewAgenda, null) },
+                                onClick = { menu = false; nav.navigate("lecture/${premier.sourate}/${premier.numero}") })
+                            DropdownMenuItem(text = { Text("Plein écran") }, leadingIcon = { Icon(Icons.Filled.Fullscreen, null) },
+                                onClick = { menu = false; pleinEcran = true })
+                        }
                     }
                 }
             }
             // Sens de lecture arabe : la page suivante se trouve à gauche.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                HorizontalPager(state = etat, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { it }) { index ->
+                HorizontalPager(state = etat, modifier = Modifier.fillMaxWidth().weight(1f), beyondViewportPageCount = 1, key = { it }) { index ->
                     PageMushaf(
-                        coran, index + 1, r.tailleMushaf, pleinEcran, selection?.id,
+                        coran, index + 1, r.tailleMushaf, pleinEcran, selection?.id, recite?.id,
                         onTap = { pleinEcran = !pleinEcran },
                         onLongPress = { selection = it },
                     )
                 }
             }
+            BarreAudio(vm, coran, compacte = true)
         }
         if (pleinEcran) {
             SmallFloatingActionButton(
                 onClick = { pleinEcran = false },
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp),
             ) { Icon(Icons.Filled.FullscreenExit, "Quitter le plein écran") }
-        } else {
-            SmallFloatingActionButton(
-                onClick = { pleinEcran = true },
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
-            ) { Icon(Icons.Filled.Fullscreen, "Plein écran") }
         }
     }
 
@@ -165,7 +185,7 @@ fun EcranMushaf(vm: AppViewModel, coran: Coran, nav: NavHostController, pageInit
 /** Une page du Mushaf : versets de la page, cartouches des sourates qui y commencent, numéro de page. */
 @Composable
 private fun PageMushaf(
-    coran: Coran, page: Int, taille: Float, pleinEcran: Boolean, selectionId: Int?,
+    coran: Coran, page: Int, taille: Float, pleinEcran: Boolean, selectionId: Int?, reciteId: Int?,
     onTap: () -> Unit, onLongPress: (Verset) -> Unit,
 ) {
     val pal = LocalPalette.current
@@ -197,7 +217,7 @@ private fun PageMushaf(
             Column {
                 blocs.forEach { bloc ->
                     if (bloc.first().numero == 1) CartoucheSourate(coran, bloc.first().sourate, avecBasmala = true, taille = taille)
-                    BlocTexte(bloc, taille, selectionId, pal.or, onTap, onLongPress)
+                    BlocTexte(bloc, taille, selectionId, reciteId, pal.or, onTap, onLongPress)
                 }
             }
         }
@@ -205,26 +225,29 @@ private fun PageMushaf(
             "﴿ $page ﴾", modifier = Modifier.fillMaxWidth().padding(top = 6.dp), textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelLarge, color = pal.or,
         )
-        Spacer(Modifier.height(if (pleinEcran) 24.dp else 72.dp))
+        Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
 private fun BlocTexte(
-    bloc: List<Verset>, taille: Float, selectionId: Int?, or: androidx.compose.ui.graphics.Color,
+    bloc: List<Verset>, taille: Float, selectionId: Int?, reciteId: Int?, or: androidx.compose.ui.graphics.Color,
     onTap: () -> Unit, onLongPress: (Verset) -> Unit,
 ) {
     val pal = LocalPalette.current
     // Plages de caractères de chaque verset, pour retrouver le verset touché.
-    val (texte, plages) = remember(bloc, selectionId) {
+    val vert = MaterialTheme.colorScheme.primary
+    val (texte, plages) = remember(bloc, selectionId, reciteId) {
         val p = mutableListOf<Pair<IntRange, Verset>>()
         val t: AnnotatedString = buildAnnotatedString {
             bloc.forEachIndexed { i, v ->
                 if (i > 0) append(" ")
                 val debut = length
-                if (v.id == selectionId) {
-                    pushStyle(SpanStyle(background = or.copy(alpha = 0.25f))); append(v.texte); pop()
-                } else append(v.texte)
+                when (v.id) {
+                    selectionId -> { pushStyle(SpanStyle(background = or.copy(alpha = 0.25f))); append(v.texte); pop() }
+                    reciteId -> { pushStyle(SpanStyle(background = vert.copy(alpha = 0.16f))); append(v.texte); pop() }
+                    else -> append(v.texte)
+                }
                 p += (debut until length) to v
             }
         }

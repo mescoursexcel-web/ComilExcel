@@ -140,10 +140,12 @@ fun EcranParametres(vm: AppViewModel, coran: Coran, nav: NavHostController) {
                 Text(
                     "Texte : ${coran.source}. Riwaya Warsh ‘an Nafi‘, Rasm uthmani, compte médinois (6214 versets), pagination du Mushaf de Médine (604 pages).\n\n" +
                         "Police : KFGQPC WARSH Uthmanic Script v10 © King Fahd Glorious Quran Printing Complex — distribution gratuite autorisée, sans modification ni vente.\n\n" +
-                        "Aucun verset n'a été saisi, généré ou corrigé à la main : le texte est celui publié par le Complexe du Roi Fahd.",
+                        "Aucun verset n'a été saisi, généré ou corrigé à la main : le texte est celui publié par le Complexe du Roi Fahd.\n\n" +
+                        "Audio : récitations en riwaya Warsh ‘an Nafi‘ diffusées par mp3quran.net (sourates complètes et minutage par verset). " +
+                        "Le minutage n'est utilisé que s'il compte exactement les versets Warsh de la sourate.",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Text("AL-QURAN WARSH · version 1.0", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
+                Text("AL-QURAN WARSH · version 2.0", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
             }
             Spacer(Modifier.navigationBarsPadding())
         }

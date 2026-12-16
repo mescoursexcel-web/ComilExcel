@@ -29,6 +29,7 @@ import androidx.navigation.navArgument
 import ne.quranwarsh.data.Coran
 import ne.quranwarsh.ui.AppViewModel
 import ne.quranwarsh.ui.ecrans.EcranAccueil
+import ne.quranwarsh.ui.ecrans.EcranAudio
 import ne.quranwarsh.ui.ecrans.EcranCarnet
 import ne.quranwarsh.ui.ecrans.EcranIndex
 import ne.quranwarsh.ui.ecrans.EcranLecture
@@ -106,5 +107,6 @@ private fun Navigation(vm: AppViewModel, coran: Coran) {
             arguments = listOf(navArgument("onglet") { type = NavType.IntType; defaultValue = 0 })
         ) { e -> EcranCarnet(vm, coran, nav, e.arguments?.getInt("onglet") ?: 0) }
         composable("parametres") { EcranParametres(vm, coran, nav) }
+        composable("audio") { EcranAudio(vm, coran, nav) }
     }
 }

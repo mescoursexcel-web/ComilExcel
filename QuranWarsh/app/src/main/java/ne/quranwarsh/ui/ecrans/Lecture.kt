@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
@@ -55,6 +56,7 @@ import androidx.navigation.NavHostController
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import ne.quranwarsh.audio.LecteurAudio
 import ne.quranwarsh.data.Coran
 import ne.quranwarsh.data.Verset
 import ne.quranwarsh.ui.AppViewModel
@@ -72,6 +74,16 @@ fun EcranLecture(vm: AppViewModel, coran: Coran, nav: NavHostController, sourate
     PleinEcran(pleinEcran)
     EcranAllume(r.ecranAllume)
 
+    // Lecture continue : quand la récitation passe à la sourate suivante, le texte suit.
+    val audio by LecteurAudio.etat.collectAsState()
+    var sourateAudioPrecedente by remember { mutableIntStateOf(audio.sourate) }
+    LaunchedEffect(audio.sourate) {
+        if (r.suivreAudio && audio.actif && sourateAudioPrecedente == sourate && audio.sourate == sourate + 1) {
+            sourate = audio.sourate; cible = 1
+        }
+        sourateAudioPrecedente = audio.sourate
+    }
+
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             AnimatedVisibility(!pleinEcran) {
@@ -86,24 +98,30 @@ fun EcranLecture(vm: AppViewModel, coran: Coran, nav: NavHostController, sourate
                         Icon(Icons.Filled.TextIncrease, "Agrandir le texte")
                     }
                     IconButton(onClick = {
+                        vm.ecouter(sourate, if (r.derniereSourate == sourate) r.dernierVerset else 1)
+                    }) { Icon(Icons.Filled.Headphones, "Écouter") }
+                    IconButton(onClick = {
                         val page = coran.verset(r.derniereSourate, r.dernierVerset)?.takeIf { it.sourate == sourate }?.page ?: s.pageDebut
                         nav.navigate("mushaf/$page")
                     }) { Icon(Icons.Filled.AutoStories, "Mode Mushaf") }
                     IconButton(onClick = { pleinEcran = true }) { Icon(Icons.Filled.Fullscreen, "Plein écran") }
                 }
             }
-            key(sourate) {
-                ListeVersets(
-                    vm, coran, sourate, cible, r.tailleLecture, pleinEcran,
-                    onSelection = { selection = it },
-                    onChanger = { n -> sourate = n; cible = 1 },
-                )
+            Box(Modifier.weight(1f)) {
+                key(sourate) {
+                    ListeVersets(
+                        vm, coran, sourate, cible, r.tailleLecture, pleinEcran, r.suivreAudio,
+                        onSelection = { selection = it },
+                        onChanger = { n -> sourate = n; cible = 1 },
+                    )
+                }
             }
+            BarreAudio(vm, coran, compacte = pleinEcran)
         }
         if (pleinEcran) {
             SmallFloatingActionButton(
                 onClick = { pleinEcran = false },
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp),
             ) { Icon(Icons.Filled.FullscreenExit, "Quitter le plein écran") }
         }
     }
@@ -116,7 +134,7 @@ fun EcranLecture(vm: AppViewModel, coran: Coran, nav: NavHostController, sourate
 @OptIn(FlowPreview::class)
 @Composable
 private fun ListeVersets(
-    vm: AppViewModel, coran: Coran, sourate: Int, cible: Int, taille: Float, pleinEcran: Boolean,
+    vm: AppViewModel, coran: Coran, sourate: Int, cible: Int, taille: Float, pleinEcran: Boolean, suivre: Boolean,
     onSelection: (Verset) -> Unit, onChanger: (Int) -> Unit,
 ) {
     val versets = coran.versetsDe(sourate)
@@ -134,6 +152,16 @@ private fun ListeVersets(
             .collect { i -> versets.getOrNull((i - 1).coerceAtLeast(0))?.let { vm.positionLecture(it) } }
     }
 
+    // Verset en cours de récitation : surligné, et la liste le suit si l'option est active.
+    val audio by LecteurAudio.etat.collectAsState()
+    val recite = if (audio.actif && audio.sourate == sourate && audio.verset > 0) audio.verset else 0
+    LaunchedEffect(recite) {
+        if (suivre && recite > 0 && audio.enLecture) {
+            val visibles = etat.layoutInfo.visibleItemsInfo.map { it.index }
+            if (recite !in visibles.dropLast(1)) etat.animateScrollToItem(recite)
+        }
+    }
+
     val favSet = remember(favoris) { favoris.map { it.sourate * 1000 + it.verset }.toSet() }
     val noteSet = remember(notes) { notes.map { it.sourate * 1000 + it.verset }.toSet() }
 
@@ -148,9 +176,14 @@ private fun ListeVersets(
         }
         itemsIndexed(versets, key = { _, v -> v.id }) { _, v ->
             val surligne = v.numero == cible && cible > 1
+            val fond = when {
+                v.numero == recite -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                surligne -> pal.or.copy(alpha = 0.10f)
+                else -> androidx.compose.ui.graphics.Color.Transparent
+            }
             Column(
                 Modifier.fillMaxWidth()
-                    .background(if (surligne) pal.or.copy(alpha = 0.10f) else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(10.dp))
+                    .background(fond, RoundedCornerShape(10.dp))
                     .clickable { onSelection(v) }
                     .padding(horizontal = 6.dp, vertical = 8.dp)
             ) {

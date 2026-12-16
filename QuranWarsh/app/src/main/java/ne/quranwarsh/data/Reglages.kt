@@ -10,6 +10,11 @@ data class Reglages(
     val modeDefaut: String = "lecture",     // lecture | mushaf
     val objectifPages: Int = 4,
     val ecranAllume: Boolean = true,
+    // Audio
+    val recitateur: Int = 120,
+    val vitesse: Float = 1f,
+    val lectureContinue: Boolean = true,
+    val suivreAudio: Boolean = true,
     // Dernière lecture
     val dernierMode: String = "",
     val derniereSourate: Int = 1,
@@ -27,6 +32,10 @@ class StockReglages(context: Context) {
         modeDefaut = sp.getString("modeDefaut", "lecture") ?: "lecture",
         objectifPages = sp.getInt("objectifPages", 4),
         ecranAllume = sp.getBoolean("ecranAllume", true),
+        recitateur = sp.getInt("recitateur", 120),
+        vitesse = sp.getFloat("vitesse", 1f),
+        lectureContinue = sp.getBoolean("lectureContinue", true),
+        suivreAudio = sp.getBoolean("suivreAudio", true),
         dernierMode = sp.getString("dernierMode", "") ?: "",
         derniereSourate = sp.getInt("derniereSourate", 1),
         dernierVerset = sp.getInt("dernierVerset", 1),
@@ -41,6 +50,10 @@ class StockReglages(context: Context) {
             .putString("modeDefaut", r.modeDefaut)
             .putInt("objectifPages", r.objectifPages)
             .putBoolean("ecranAllume", r.ecranAllume)
+            .putInt("recitateur", r.recitateur)
+            .putFloat("vitesse", r.vitesse)
+            .putBoolean("lectureContinue", r.lectureContinue)
+            .putBoolean("suivreAudio", r.suivreAudio)
             .putString("dernierMode", r.dernierMode)
             .putInt("derniereSourate", r.derniereSourate)
             .putInt("dernierVerset", r.dernierVerset)
@@ -51,6 +64,8 @@ class StockReglages(context: Context) {
     fun versJson(r: Reglages): JSONObject = JSONObject()
         .put("theme", r.theme).put("tailleLecture", r.tailleLecture.toDouble()).put("tailleMushaf", r.tailleMushaf.toDouble())
         .put("modeDefaut", r.modeDefaut).put("objectifPages", r.objectifPages).put("ecranAllume", r.ecranAllume)
+        .put("recitateur", r.recitateur).put("vitesse", r.vitesse.toDouble())
+        .put("lectureContinue", r.lectureContinue).put("suivreAudio", r.suivreAudio)
         .put("dernierMode", r.dernierMode).put("derniereSourate", r.derniereSourate)
         .put("dernierVerset", r.dernierVerset).put("dernierePage", r.dernierePage)
 
@@ -61,6 +76,10 @@ class StockReglages(context: Context) {
         modeDefaut = o.optString("modeDefaut", actuel.modeDefaut),
         objectifPages = o.optInt("objectifPages", actuel.objectifPages),
         ecranAllume = o.optBoolean("ecranAllume", actuel.ecranAllume),
+        recitateur = o.optInt("recitateur", actuel.recitateur),
+        vitesse = o.optDouble("vitesse", actuel.vitesse.toDouble()).toFloat(),
+        lectureContinue = o.optBoolean("lectureContinue", actuel.lectureContinue),
+        suivreAudio = o.optBoolean("suivreAudio", actuel.suivreAudio),
         dernierMode = o.optString("dernierMode", actuel.dernierMode),
         derniereSourate = o.optInt("derniereSourate", actuel.derniereSourate).coerceIn(1, 114),
         dernierVerset = o.optInt("dernierVerset", actuel.dernierVerset).coerceAtLeast(1),

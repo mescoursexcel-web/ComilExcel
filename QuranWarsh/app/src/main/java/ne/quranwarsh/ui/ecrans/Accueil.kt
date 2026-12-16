@@ -79,7 +79,8 @@ fun EcranAccueil(vm: AppViewModel, coran: Coran, nav: NavHostController) {
     val citation by vm.versetDuJour.collectAsState()
     val pal = LocalPalette.current
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
         // En-tête
         Box(
             Modifier.fillMaxWidth()
@@ -182,13 +183,14 @@ fun EcranAccueil(vm: AppViewModel, coran: Coran, nav: NavHostController) {
                 Tuile("114 sourates", Icons.Filled.FormatListNumbered) { nav.navigate("index?onglet=0") },
                 Tuile("Juz et hizb", Icons.Filled.ViewModule) { nav.navigate("index?onglet=1") },
                 Tuile("Mushaf", Icons.Filled.AutoStories) { nav.navigate("mushaf/${if (r.dernierMode.isEmpty()) 1 else r.dernierePage}") },
+                Tuile("Lecteur audio", Icons.Filled.Headphones) { nav.navigate("audio") },
                 Tuile("Recherche", Icons.Filled.Search) { nav.navigate("recherche") },
                 Tuile("Favoris", Icons.Filled.Star) { nav.navigate("carnet?onglet=0") },
                 Tuile("Signets", Icons.Filled.Bookmark) { nav.navigate("carnet?onglet=2") },
                 Tuile("Historique", Icons.Filled.History) { nav.navigate("carnet?onglet=3") },
                 Tuile("Paramètres", Icons.Filled.Settings) { nav.navigate("parametres") },
             )
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = 4) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = 3) {
                 tuiles.forEach { t -> CarteTuile(t, Modifier.weight(1f)) }
             }
 
@@ -225,13 +227,14 @@ fun EcranAccueil(vm: AppViewModel, coran: Coran, nav: NavHostController) {
             // Modules des prochaines versions
             Text("Prochaines versions", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Bientot("Audio Warsh", Icons.Filled.Headphones, Modifier.weight(1f))
                 Bientot("Tajwid", Icons.Filled.School, Modifier.weight(1f))
                 Bientot("Mémorisation", Icons.Filled.Psychology, Modifier.weight(1f))
                 Bientot("Traduction", Icons.Filled.Translate, Modifier.weight(1f))
             }
             Spacer(Modifier.navigationBarsPadding().height(8.dp))
         }
+    }
+    BarreAudio(vm, coran, compacte = true)
     }
 }
 

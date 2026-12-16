@@ -8,6 +8,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import ne.quranwarsh.audio.LecteurAudio
+import ne.quranwarsh.audio.Repetition
+import ne.quranwarsh.audio.Telechargements
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ne.quranwarsh.data.Carnet
@@ -73,12 +78,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _coran.value = c
                 if (!c.integre) _erreur.value = "Le contrôle d'intégrité du texte coranique a échoué. Réinstallez l'application."
                 _versetDuJour.value = versetDuJour(c, LocalDate.now().toEpochDay())
+                val r = _reglages.value
+                LecteurAudio.initialiser(app, c.sourates.map { it.nbVersets }, c.sourates.map { it.nomLat },
+                    r.recitateur, r.vitesse, r.lectureContinue)
             } catch (e: Exception) {
                 _erreur.value = "Impossible d'ouvrir le texte du Coran : ${e.message}"
             }
             rafraichirCarnet()
         }
     }
+
+    init {
+        // Un téléchargement terminé : le fichier local remplacera la diffusion en ligne.
+        viewModelScope.launch {
+            Telechargements.etat.map { it.version }.distinctUntilChanged().collect { if (it > 0) LecteurAudio.actualiserSources() }
+        }
+    }
+
+    // ---------- Audio ----------
+    fun ecouter(sourate: Int, verset: Int = 1, repetition: Repetition? = null) {
+        LecteurAudio.jouer(_reglages.value.recitateur, sourate, verset, repetition)
+    }
+
+    fun choisirRecitateur(id: Int) {
+        modifierReglages { it.copy(recitateur = id) }
+        val e = LecteurAudio.etat.value
+        if (e.actif) LecteurAudio.jouer(id, e.sourate, e.verset.coerceAtLeast(1), e.repetition)
+    }
+
+    fun choisirVitesse(v: Float) { modifierReglages { it.copy(vitesse = v) }; LecteurAudio.vitesse(v) }
+    fun choisirContinu(c: Boolean) { modifierReglages { it.copy(lectureContinue = c) }; LecteurAudio.continu(c) }
 
     private fun candidatsCitation(c: Coran) = c.versets.filter { it.texte.length in 45..230 }
 

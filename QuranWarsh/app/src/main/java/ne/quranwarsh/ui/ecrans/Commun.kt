@@ -28,6 +28,9 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ViewAgenda
@@ -64,6 +67,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ne.quranwarsh.audio.Repetition
 import ne.quranwarsh.data.Carnet
 import ne.quranwarsh.data.Coran
 import ne.quranwarsh.data.Verset
@@ -229,6 +233,11 @@ fun ActionsVerset(
                 TexteCoran(verset.texte, 22f, Modifier.fillMaxWidth())
             }
             HorizontalDivider()
+            LigneAction(Icons.Filled.PlayArrow, "Écouter à partir de ce verset") { vm.ecouter(verset.sourate, verset.numero); onFermer() }
+            LigneAction(Icons.Filled.Headphones, "Écouter ce verset seul") {
+                vm.ecouter(verset.sourate, verset.numero, Repetition(verset.sourate, verset.numero, verset.numero, 1, pauseALaFin = true)); onFermer()
+            }
+            LigneAction(Icons.Filled.Repeat, "Répéter ce verset ou une plage…") { dialogue = "repetition" }
             LigneAction(if (estFavori) Icons.Filled.Star else Icons.Outlined.StarBorder,
                 if (estFavori) "Gérer les favoris" else "Ajouter aux favoris") { dialogue = "favori" }
             LigneAction(Icons.Filled.EditNote, if (noteExistante != null) "Modifier ma note" else "Ajouter une note") { dialogue = "note" }
@@ -241,6 +250,9 @@ fun ActionsVerset(
     }
 
     when (dialogue) {
+        "repetition" -> DialogueRepetition(verset.sourate, verset.numero, coran.sourate(verset.sourate).nbVersets, null,
+            onValider = { rep -> if (rep != null) vm.ecouter(rep.sourate, rep.de, rep); onFermer() },
+            onFermer = { dialogue = "" })
         "favori" -> DialogueFavori(verset, vm, favoris.map { it.collection }.distinct(),
             favoris.filter { it.sourate == verset.sourate && it.verset == verset.numero }.map { it.collection }.toSet()) { dialogue = "" }
         "note" -> DialogueTexte(
