@@ -1,6 +1,6 @@
 # AL-QURAN WARSH — القرآن الكريم برواية ورش
 
-Application Android (Kotlin, Jetpack Compose) de lecture du Saint Coran selon la riwaya **Warsh ‘an Nafi‘**, Mushaf de Médine. Version 2.0 : lecture du Coran et lecteur audio Warsh. La lecture du texte fonctionne entièrement hors connexion ; Internet ne sert qu'à écouter en ligne et à télécharger les récitations.
+Application Android (Kotlin, Jetpack Compose) de lecture du Saint Coran selon la riwaya **Warsh ‘an Nafi‘**, Mushaf de Médine. Version 3.0 : lecture du Coran, lecteur audio Warsh et mémorisation (hifz). La lecture du texte fonctionne entièrement hors connexion ; Internet ne sert qu'à écouter en ligne et à télécharger les récitations.
 
 ## 1. Installer l'APK
 
@@ -33,6 +33,14 @@ Compilation sur PC : ouvrir le dossier `QuranWarsh` dans Android Studio, puis **
 - Verset en cours surligné ; le texte défile et les pages du Mushaf tournent avec la récitation (option « Suivre la récitation »).
 - Lecture en arrière-plan, notification et commandes sur l'écran de verrouillage.
 - Téléchargement sourate par sourate ou du Coran entier pour l'écoute hors connexion ; espace occupé et suppression.
+
+**Mémorisation** (tuile « Mémorisation ») :
+- *Aujourd'hui* : objectifs du jour (nouveaux versets, révisions), graphique de la semaine, prochain passage du programme, révisions dues.
+- *Séance* : masquage progressif du texte (tout visible, ¼ caché, ½ caché, premier mot, tout caché), un verset se dévoile d'un toucher ; écoute « chaque verset N fois puis le suivant » ou « tout le passage N fois » ; auto-évaluation (Bien / Hésitant / À revoir).
+- *Révision espacée* : un passage bien récité revient après 1, 3, 7, 14, 30 puis 60 jours ; hésitant ou à revoir, il revient le lendemain.
+- *Progression* : versets appris sur 6214, versets bien ancrés, sourates complètes, barre par sourate.
+- *Historique* de toutes les séances ; *Programme* : ordre d'apprentissage (Al-Fâtiha puis Juz ‘Amma à rebours, 114 → 1, 1 → 114, ou liste personnelle), objectifs quotidiens et hebdomadaires, nombre de répétitions, rappel quotidien à l'heure choisie.
+- Le masquage ne modifie jamais le texte : les mots masqués sont seulement rendus invisibles.
 
 **Paramètres** : thème clair / sombre / système, taille du texte (lecture et Mushaf, avec aperçu), mode d'ouverture des sourates, écran allumé, objectif quotidien, sauvegarde et restauration (fichier JSON), état d'intégrité du texte, sources.
 
@@ -74,5 +82,5 @@ Empreinte de référence : `ccd873d4d74f0b38ae67cf816d65e09674a3fb8afb405b4406de
 
 ## 6. Prochaines versions
 
-- **V3** : mémorisation (hifz), traduction française et tafsir avec sources citées.
-- **V4** : école de tajwid Warsh (contenus à faire valider), widget, partage en image.
+- **V4** : traduction française et tafsir avec sources citées. Point à régler : les traductions disponibles sont numérotées selon Hafs ; il faudra une table de correspondance Hafs ↔ Warsh vérifiée avant de les afficher en face des versets.
+- **V5** : école de tajwid Warsh (contenus à faire valider), widget, partage en image.
