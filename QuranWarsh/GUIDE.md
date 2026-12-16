@@ -1,10 +1,10 @@
 # AL-QURAN WARSH — القرآن الكريم برواية ورش
 
-Application Android (Kotlin, Jetpack Compose) de lecture du Saint Coran selon la riwaya **Warsh ‘an Nafi‘**, Mushaf de Médine. Version 1.0 : le cœur de l'application. Tout fonctionne hors connexion : l'application ne demande aucune permission, pas même Internet.
+Application Android (Kotlin, Jetpack Compose) de lecture du Saint Coran selon la riwaya **Warsh ‘an Nafi‘**, Mushaf de Médine. Version 2.0 : lecture du Coran et lecteur audio Warsh. La lecture du texte fonctionne entièrement hors connexion ; Internet ne sert qu'à écouter en ligne et à télécharger les récitations.
 
 ## 1. Installer l'APK
 
-1. Ouvrez la page **Releases** du dépôt, entrée **« AL-QURAN WARSH – dernière version »**, et téléchargez `AL-QURAN-WARSH.apk` (environ 15 Mo).
+1. Ouvrez la page **Releases** du dépôt, entrée **« AL-QURAN WARSH – dernière version »**, et téléchargez `AL-QURAN-WARSH.apk` (environ 7 Mo).
 2. Ouvrez le fichier sur le téléphone et autorisez « installer des applications inconnues » si Android le demande.
 
 Android 10 minimum. L'APK est reconstruit automatiquement à chaque envoi dans le dossier `QuranWarsh/` (workflow `.github/workflows/quran-warsh.yml`). Il est signé avec la même clé que CompilExcel (secrets `CX_KEYSTORE_B64` / `CX_KEYSTORE_PASSWORD`) : chaque nouvelle version s'installe par-dessus la précédente sans perdre les favoris.
@@ -25,6 +25,15 @@ Compilation sur PC : ouvrir le dossier `QuranWarsh` dans Android Studio, puis **
 
 **Recherche** (hors connexion) : mot ou expression arabe sans voyelles (`الرحمن`), nom de sourate (`Baqarah`, `Yasin`), numéro (`36`), référence (`2:255`), page (`page 293`), juz (`juz 30`). Les voyelles, signes et variantes de l'alif sont ignorés : « العالمين » retrouve « العلمين ».
 
+**Lecteur audio** (tuile « Lecteur audio », casque dans les écrans de lecture, actions d'un verset) :
+- 10 récitateurs en riwaya Warsh ‘an Nafi‘ : Al-Hussary, Yassine Al-Jazairi, Abdulbasit, Al-Dossari, Al-Qazabri, Al-Kouchi, Saayed, Belalia, Benkirane, Gharbi.
+- Écouter une sourate, à partir d'un verset, ou un verset seul ; lecture continue (sourate suivante) ou arrêt en fin de sourate.
+- Répétition d'un verset ou d'une plage de versets : 1, 3, 5, 10 fois ou en boucle.
+- Vitesse de ×0,5 à ×2, verset précédent / suivant, barre de progression.
+- Verset en cours surligné ; le texte défile et les pages du Mushaf tournent avec la récitation (option « Suivre la récitation »).
+- Lecture en arrière-plan, notification et commandes sur l'écran de verrouillage.
+- Téléchargement sourate par sourate ou du Coran entier pour l'écoute hors connexion ; espace occupé et suppression.
+
 **Paramètres** : thème clair / sombre / système, taille du texte (lecture et Mushaf, avec aperçu), mode d'ouverture des sourates, écran allumé, objectif quotidien, sauvegarde et restauration (fichier JSON), état d'intégrité du texte, sources.
 
 ## 3. Authenticité du texte
@@ -43,6 +52,14 @@ Empreinte de référence : `ccd873d4d74f0b38ae67cf816d65e09674a3fb8afb405b4406de
 - Le mode Mushaf : un verset qui commence en bas d'une page et se termine sur la suivante est affiché en entier sur sa première page (la source ne donne pas le découpage par ligne).
 - Les signes ۞ : la liste reprend ceux présents dans le texte officiel. La numérotation des hizb (1 à 60) et de leurs fractions n'est pas encore affichée : la source ne la fournit pas, et elle ne sera pas déduite par calcul. Elle viendra d'une table officielle vérifiée.
 
+### Audio : choix de la source et contrôles
+
+- **Source** : mp3quran.net, API v3 (récitations classées « Rewayat Warsh A'n Nafi' »). Une sourate = un fichier complet ; le minutage verset par verset vient de l'API `ayat_timing`, en numérotation Warsh (vérifié : 285 versets pour Al-Baqarah, 122 pour Al-Mâ'ida, 7 pour Al-Fâtiha).
+- **Source écartée** : EveryAyah. Ses dossiers Warsh sont découpés selon la numérotation Hafs (286 versets pour Al-Baqarah, 120 pour Al-Mâ'ida) : chaque fichier ne correspond pas au verset Warsh de même numéro.
+- **Contrôle automatique** : pour chaque sourate et chaque récitateur, le minutage n'est accepté que s'il compte exactement les versets Warsh de la sourate, numérotés sans trou, avec des temps croissants. Sinon, la sourate est lue en entier, sans surlignage ni répétition, et un message l'indique.
+- **À faire écouter par une personne qualifiée** : la conformité de chaque récitation à la riwaya Warsh, et la justesse du minutage (début et fin de chaque verset) pour quelques sourates par récitateur.
+- **Licence** : vérifier auprès de mp3quran.net les conditions de réutilisation des enregistrements avant une publication sur le Play Store.
+
 ## 4. Mettre à jour le texte
 
 1. Placer le nouveau fichier JSON officiel KFGQPC dans `donnees/`.
@@ -57,6 +74,5 @@ Empreinte de référence : `ccd873d4d74f0b38ae67cf816d65e09674a3fb8afb405b4406de
 
 ## 6. Prochaines versions
 
-- **V2** : lecteur audio Warsh (verset par verset, répétition, arrière-plan, téléchargement), avec vérification de la correspondance de chaque fichier audio avec la numérotation Warsh.
 - **V3** : mémorisation (hifz), traduction française et tafsir avec sources citées.
 - **V4** : école de tajwid Warsh (contenus à faire valider), widget, partage en image.
