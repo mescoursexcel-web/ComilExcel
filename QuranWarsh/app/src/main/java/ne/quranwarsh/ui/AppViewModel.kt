@@ -18,6 +18,9 @@ import kotlinx.coroutines.withContext
 import ne.quranwarsh.data.Carnet
 import ne.quranwarsh.data.Coran
 import ne.quranwarsh.data.EcoleTajwid
+import ne.quranwarsh.widgets.WidgetHifz
+import ne.quranwarsh.widgets.WidgetReprendre
+import ne.quranwarsh.widgets.Widgets
 import ne.quranwarsh.data.Favori
 import ne.quranwarsh.data.Tajwid
 import ne.quranwarsh.data.Hifz
@@ -99,6 +102,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val c = withContext(Dispatchers.IO) { Coran.charger(app) }
                 _coran.value = c
+                Widgets.actualiser(app)   // la base vient d'être vérifiée : les widgets peuvent l'afficher
                 if (!c.integre) _erreur.value = "Le contrôle d'intégrité du texte coranique a échoué. Réinstallez l'application."
                 _versetDuJour.value = versetDuJour(c, LocalDate.now().toEpochDay())
                 val r = _reglages.value
@@ -170,6 +174,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun enregistrerSeance(p: PassageHifz, type: String, note: Int) {
         viewModelScope.launch(Dispatchers.IO) {
             carnet.enregistrerSeance(p.sourate, p.de, p.a, type, note, Hifz.aujourdhui()); rafraichirHifz()
+            Widgets.actualiser(getApplication<Application>(), WidgetHifz::class.java)
         }
     }
 
@@ -198,7 +203,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun positionLecture(v: Verset) {
         modifierReglages { it.copy(dernierMode = "lecture", derniereSourate = v.sourate, dernierVerset = v.numero, dernierePage = v.page) }
-        viewModelScope.launch(Dispatchers.IO) { carnet.marquerPageLue(v.page); majStats() }
+        viewModelScope.launch(Dispatchers.IO) { carnet.marquerPageLue(v.page); majStats(); Widgets.actualiser(getApplication<Application>(), WidgetReprendre::class.java) }
     }
 
     fun positionMushaf(page: Int) {
@@ -212,6 +217,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (premier != null) carnet.noterPassage(premier.sourate, premier.numero, page, "mushaf")
             _historique.value = carnet.historique()
             majStats()
+            Widgets.actualiser(getApplication<Application>(), WidgetReprendre::class.java)
         }
     }
 

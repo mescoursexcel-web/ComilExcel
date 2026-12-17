@@ -1,5 +1,6 @@
 package ne.quranwarsh
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,7 +15,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -41,10 +44,21 @@ import ne.quranwarsh.ui.ecrans.EcranMushaf
 import ne.quranwarsh.ui.ecrans.EcranParametres
 import ne.quranwarsh.ui.ecrans.EcranRecherche
 import ne.quranwarsh.ui.theme.ThemeQuran
+import ne.quranwarsh.widgets.Ouverture
 
 class MainActivity : ComponentActivity() {
+    /** Demande d'ouverture venant d'un widget (au lancement ou quand l'application est déjà ouverte). */
+    private val demande = mutableStateOf<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        demande.value = intent
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) demande.value = intent
         enableEdgeToEdge()
         setContent {
             val vm: AppViewModel = viewModel()
@@ -57,7 +71,7 @@ class MainActivity : ComponentActivity() {
                     when {
                         erreur != null -> Message(erreur!!)
                         c == null -> Chargement()
-                        else -> Navigation(vm, c)
+                        else -> Navigation(vm, c, demande.value) { demande.value = null }
                     }
                 }
             }
@@ -89,8 +103,25 @@ fun NavHostController.ouvrir(coran: Coran, sourate: Int, verset: Int, mode: Stri
 }
 
 @Composable
-private fun Navigation(vm: AppViewModel, coran: Coran) {
+private fun Navigation(vm: AppViewModel, coran: Coran, demande: Intent?, traitee: () -> Unit) {
     val nav = rememberNavController()
+    LaunchedEffect(demande) {
+        val i = demande ?: return@LaunchedEffect
+        val r = vm.reglages.value
+        when (i.getStringExtra(Ouverture.EXTRA)) {
+            Ouverture.REPRENDRE -> when (r.dernierMode) {
+                "mushaf" -> nav.navigate("mushaf/${r.dernierePage}")
+                "lecture" -> nav.navigate("lecture/${r.derniereSourate}/${r.dernierVerset}")
+                else -> nav.navigate("lecture/1/1")
+            }
+            Ouverture.VERSET -> {
+                val s = i.getIntExtra(Ouverture.EXTRA_SOURATE, 1).coerceIn(1, 114)
+                nav.navigate("lecture/$s/${i.getIntExtra(Ouverture.EXTRA_VERSET, 1).coerceAtLeast(1)}")
+            }
+            Ouverture.HIFZ -> nav.navigate("hifz")
+        }
+        traitee()
+    }
     NavHost(nav, startDestination = "accueil") {
         composable("accueil") { EcranAccueil(vm, coran, nav) }
         composable(

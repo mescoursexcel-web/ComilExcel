@@ -145,7 +145,7 @@ fun EcranParametres(vm: AppViewModel, coran: Coran, nav: NavHostController) {
                         "Le minutage n'est utilisé que s'il compte exactement les versets Warsh de la sourate.",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Text("AL-QURAN WARSH · version 4.0", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
+                Text("AL-QURAN WARSH · version 4.1", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
             }
             Spacer(Modifier.navigationBarsPadding())
         }

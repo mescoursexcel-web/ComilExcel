@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">Al-Quran Warsh</string>
+    <string name="widget_reprendre_description">Reprendre la lecture là où vous l\'avez laissée</string>
+    <string name="widget_verset_description">Le verset du jour, en écriture Warsh</string>
+    <string name="widget_hifz_description">Vos révisions de mémorisation du jour</string>
 </resources>

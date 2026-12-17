@@ -27,6 +27,36 @@
             </intent-filter>
         </activity>
         <receiver
+            android:name=".widgets.WidgetReprendre"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_reprendre" />
+        </receiver>
+        <receiver
+            android:name=".widgets.WidgetVerset"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_verset" />
+        </receiver>
+        <receiver
+            android:name=".widgets.WidgetHifz"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_hifz" />
+        </receiver>
+        <receiver
             android:name=".RecepteurRappel"
             android:exported="true">
             <intent-filter>
