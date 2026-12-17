@@ -1,0 +1,54 @@
+name: AL-QURAN WARSH Windows – Construire l'installateur
+
+on:
+  push:
+    paths:
+      - "QuranWarshWindows/**"
+      - ".github/workflows/quran-warsh-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  installateur:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: QuranWarshWindows
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Contrôle du texte coranique (base Android vérifiée → données Windows identiques)
+        run: |
+          python ../QuranWarsh/outils/verifier_base.py ../QuranWarsh/app/src/main/assets/quran_warsh.db ../QuranWarsh/donnees/warshData_v10.json
+          python outils/preparer.py .. "$RUNNER_TEMP/controle"
+          for f in coran.js integrite.js tajwid.js warsh.ttf; do cmp "$RUNNER_TEMP/controle/$f" "app/donnees/$f"; done
+          echo "Données Windows identiques à la base vérifiée."
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Installation des outils
+        run: npm install --no-audit --no-fund
+      - name: Construction de l'installateur Windows
+        run: npm run dist
+      - name: Repérer l'installateur
+        run: |
+          ls dist
+          cp dist/AL-QURAN-WARSH-Setup-*.exe AL-QURAN-WARSH-Setup.exe
+      - uses: actions/upload-artifact@v6
+        with:
+          name: AL-QURAN-WARSH-Windows
+          path: QuranWarshWindows/AL-QURAN-WARSH-Setup.exe
+      - name: Publier l'installateur (page Releases)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: quran-warsh-windows
+          name: AL-QURAN WARSH pour Windows – dernière version
+          body: Installateur Windows d'AL-QURAN WARSH (riwaya Warsh ‘an Nafi‘), construit automatiquement à partir du dernier envoi sur main.
+          files: QuranWarshWindows/AL-QURAN-WARSH-Setup.exe
+          make_latest: false

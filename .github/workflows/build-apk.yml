@@ -7,6 +7,8 @@ on:
       - ".github/workflows/verrou-tactile.yml"
       - "QuranWarsh/**"
       - ".github/workflows/quran-warsh.yml"
+      - "QuranWarshWindows/**"
+      - ".github/workflows/quran-warsh-windows.yml"
   workflow_dispatch:
 
 permissions:

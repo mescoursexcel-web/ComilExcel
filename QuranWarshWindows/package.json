@@ -1,0 +1,35 @@
+{
+  "name": "al-quran-warsh",
+  "productName": "AL-QURAN WARSH",
+  "version": "1.0.0",
+  "description": "Le Saint Coran selon la riwaya Warsh ‘an Nafi‘ — lecture, écoute, mémorisation et tajwid, hors connexion.",
+  "main": "main.js",
+  "author": "AL-QURAN WARSH",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "37.10.3",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "ne.quranwarsh.windows",
+    "productName": "AL-QURAN WARSH",
+    "copyright": "Texte et police : King Fahd Glorious Quran Printing Complex",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "app/**/*", "build/icon.png", "package.json"],
+    "win": { "target": "nsis", "icon": "build/icon.png", "artifactName": "AL-QURAN-WARSH-Setup-${version}.${ext}" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AL-QURAN WARSH",
+      "language": "1036"
+    }
+  }
+}

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' data: file:; font-src 'self' file:; media-src 'self' file: https:; connect-src 'self' https:">
+  <title>AL-QURAN WARSH</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="appli">
+    <aside id="menu">
+      <div class="marque">
+        <img src="icone.png" alt="">
+        <div><b>AL-QURAN WARSH</b><span>Riwaya Warsh ‘an Nâfi‘</span></div>
+      </div>
+      <nav class="nav" id="nav"></nav>
+      <div class="pied-menu">
+        <button class="entree" id="reduireMenu"><span class="ic-wrap"></span><span>Réduire le menu</span></button>
+        <div class="etat" id="etatTexte"></div>
+      </div>
+    </aside>
+    <main id="principal">
+      <header id="barre">
+        <div class="titres"><small id="rubrique"></small><h1 id="titrePage"></h1></div>
+        <div class="espace"></div>
+        <div class="recherche-rapide"><span id="icRecherche"></span><input id="rechercheRapide" type="text" placeholder="Rechercher : mot arabe, sourate, 2:255…"></div>
+        <div class="info-pill">Mushaf de Médine · Warsh</div>
+      </header>
+      <section id="contenu"></section>
+      <footer id="barreAudio"></footer>
+    </main>
+  </div>
+  <div id="toasts"></div>
+  <dialog id="fenetre"></dialog>
+
+  <script src="donnees/integrite.js"></script>
+  <script src="donnees/coran.js"></script>
+  <script src="donnees/tajwid.js"></script>
+  <script src="js/icones.js"></script>
+  <script src="js/donnees.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/pages-lecture.js"></script>
+  <script src="js/pages-ecoute.js"></script>
+  <script src="js/pages-apprendre.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
