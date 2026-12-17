@@ -1,6 +1,6 @@
 # AL-QURAN WARSH — القرآن الكريم برواية ورش
 
-Application Android (Kotlin, Jetpack Compose) de lecture du Saint Coran selon la riwaya **Warsh ‘an Nafi‘**, Mushaf de Médine. Version 4.1 : lecture du Coran, lecteur audio Warsh, mémorisation (hifz), école de tajwid Warsh et widgets d'écran d'accueil. La lecture du texte fonctionne entièrement hors connexion ; Internet ne sert qu'à écouter en ligne et à télécharger les récitations.
+Application Android (Kotlin, Jetpack Compose) de lecture du Saint Coran selon la riwaya **Warsh ‘an Nafi‘**, Mushaf de Médine. Version 4.2 : lecture du Coran, lecteur audio Warsh, mémorisation (hifz), école de tajwid Warsh et widgets d'écran d'accueil. La lecture du texte fonctionne entièrement hors connexion ; Internet ne sert qu'à écouter en ligne et à télécharger les récitations.
 
 ## 1. Installer l'APK
 
@@ -28,7 +28,7 @@ Compilation sur PC : ouvrir le dossier `QuranWarsh` dans Android Studio, puis **
 **Lecteur audio** (tuile « Lecteur audio », casque dans les écrans de lecture, actions d'un verset) :
 - 10 récitateurs en riwaya Warsh ‘an Nafi‘ : Al-Hussary, Yassine Al-Jazairi, Abdulbasit, Al-Dossari, Al-Qazabri, Al-Kouchi, Saayed, Belalia, Benkirane, Gharbi.
 - Écouter une sourate, à partir d'un verset, ou un verset seul ; lecture continue (sourate suivante) ou arrêt en fin de sourate.
-- Répétition d'un verset ou d'une plage de versets : 1, 3, 5, 10 fois ou en boucle.
+- Répétition d'un verset ou d'une plage de versets, de 1 à 50 fois ou en boucle. Pour une plage, au choix : répéter **chaque verset** N fois avant de passer au suivant, ou répéter **toute la plage** N fois.
 - Vitesse de ×0,5 à ×2, verset précédent / suivant, barre de progression.
 - Verset en cours surligné ; le texte défile et les pages du Mushaf tournent avec la récitation (option « Suivre la récitation »).
 - Lecture en arrière-plan, notification et commandes sur l'écran de verrouillage.
