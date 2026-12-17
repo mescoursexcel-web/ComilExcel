@@ -1,6 +1,6 @@
 # AL-QURAN WARSH — القرآن الكريم برواية ورش
 
-Application Android (Kotlin, Jetpack Compose) de lecture du Saint Coran selon la riwaya **Warsh ‘an Nafi‘**, Mushaf de Médine. Version 4.0 : lecture du Coran, lecteur audio Warsh, mémorisation (hifz) et école de tajwid Warsh. La lecture du texte fonctionne entièrement hors connexion ; Internet ne sert qu'à écouter en ligne et à télécharger les récitations.
+Application Android (Kotlin, Jetpack Compose) de lecture du Saint Coran selon la riwaya **Warsh ‘an Nafi‘**, Mushaf de Médine. Version 4.1 : lecture du Coran, lecteur audio Warsh, mémorisation (hifz), école de tajwid Warsh et widgets d'écran d'accueil. La lecture du texte fonctionne entièrement hors connexion ; Internet ne sert qu'à écouter en ligne et à télécharger les récitations.
 
 ## 1. Installer l'APK
 
@@ -47,6 +47,12 @@ Compilation sur PC : ouvrir le dossier `QuranWarsh` dans Android Studio, puis **
 - *Intermédiaire* : les prolongations (6 temps pour le muttasil et le munfasil) ; madd al-badal et madd al-lîn ; le hamza (ibdâl, tashîl) ; le naql.
 - *Avancé* : taqlîl et imâla ; tarqîq et tafkhîm du râ’ ; taghlîz du lâm ; waqf et ibtidâ’ ; autres particularités (idghâm du dâl de qad, yâ’ al-idhâfa, yâ’ az-zawâ’id).
 - Chaque leçon : explication, exemples tirés du texte officiel avec le mot concerné surligné, écoute de l'exemple (1 ou 3 fois), exercices corrigés et évaluation. Une leçon est réussie à 70 % ; le meilleur score est gardé et sauvegardé avec vos données.
+
+**Widgets** (appui long sur l'écran d'accueil du téléphone › Widgets › Al-Quran Warsh) :
+- *Reprendre ma lecture* : dernière sourate, verset ou page du Mushaf ; un toucher rouvre l'application au même endroit.
+- *Verset du jour* : le même verset que la carte de l'accueil, dessiné avec la police officielle Warsh ; un toucher ouvre le verset.
+- *Mémorisation* : versets à réviser aujourd'hui et versets appris ; un toucher ouvre le hifz.
+- Les widgets se mettent à jour quand vous lisez ou terminez une séance, et toutes les 3 heures. Ouvrez l'application une première fois après l'installation pour qu'ils affichent le texte.
 
 **Paramètres** : thème clair / sombre / système, taille du texte (lecture et Mushaf, avec aperçu), mode d'ouverture des sourates, écran allumé, objectif quotidien, sauvegarde et restauration (fichier JSON), état d'intégrité du texte, sources.
 
@@ -95,5 +101,5 @@ Empreinte de référence : `ccd873d4d74f0b38ae67cf816d65e09674a3fb8afb405b4406de
 
 ## 6. Prochaines versions
 
-- Widget Android de reprise de lecture, partage de versets en image.
+- Partage de versets en image.
 - Traduction et tafsir : mis de côté pour l'instant (les traductions disponibles suivent la numérotation Hafs).
