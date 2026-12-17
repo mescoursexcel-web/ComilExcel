@@ -12,8 +12,8 @@ android {
         applicationId = "ne.quranwarsh"
         minSdk = 29          // Android 10 et plus
         targetSdk = 35
-        versionCode = 5
-        versionName = "4.1.0"
+        versionCode = 6
+        versionName = "4.2.0"
     }
 
     // Clé de signature fixe fournie par les secrets GitHub (la même que CompilExcel) :

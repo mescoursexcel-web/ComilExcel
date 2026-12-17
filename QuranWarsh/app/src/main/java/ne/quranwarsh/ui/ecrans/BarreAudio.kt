@@ -12,6 +12,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -138,7 +147,11 @@ fun BarreAudio(vm: AppViewModel, coran: Coran, compacte: Boolean = false) {
     }
 }
 
-/** Choix d'une répétition : un verset ou une plage, un nombre de fois ou en boucle. */
+/**
+ * Choix d'une répétition : un verset ou une plage de versets.
+ * Pour une plage, deux façons : répéter chaque verset N fois avant de passer au suivant,
+ * ou répéter toute la plage N fois. N : de 1 à 50, ou en boucle.
+ */
 @Composable
 fun DialogueRepetition(
     sourate: Int, verset: Int, nbVersets: Int, actuelle: Repetition?,
@@ -147,14 +160,18 @@ fun DialogueRepetition(
     var de by remember { mutableIntStateOf(actuelle?.de ?: verset) }
     var a by remember { mutableIntStateOf(actuelle?.a ?: verset) }
     var fois by remember { mutableIntStateOf(actuelle?.fois ?: 3) }
+    var parVerset by remember { mutableStateOf(actuelle?.parVerset ?: true) }
     var deF by remember { mutableFloatStateOf(de.toFloat()) }
     var aF by remember { mutableFloatStateOf(a.toFloat()) }
+    val plage = a > de
+    val chaque = plage && parVerset
+    if (chaque && fois == 0) fois = 3
     AlertDialog(
         onDismissRequest = onFermer,
         title = { Text("Répétition") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Du verset $de au verset $a", style = MaterialTheme.typography.titleSmall)
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(if (plage) "Du verset $de au verset $a" else "Verset $de", style = MaterialTheme.typography.titleSmall)
                 if (nbVersets > 1) {
                     Text("Premier verset", style = MaterialTheme.typography.labelMedium)
                     Slider(deF, { deF = it; de = it.toInt().coerceIn(1, nbVersets); if (a < de) { a = de; aF = de.toFloat() } },
@@ -163,20 +180,52 @@ fun DialogueRepetition(
                     Slider(aF, { aF = it; a = it.toInt().coerceIn(1, nbVersets); if (de > a) { de = a; deF = a.toFloat() } },
                         valueRange = 1f..nbVersets.toFloat())
                 }
-                Text("Nombre de fois", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(1, 3, 5, 10, 0).forEach { n ->
-                        FilterChip(fois == n, { fois = n }, label = { Text(if (n == 0) "∞" else "$n") })
+                if (plage) {
+                    Text("Façon de répéter", style = MaterialTheme.typography.labelMedium)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        SegmentedButton(parVerset, { parVerset = true }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Chaque verset", maxLines = 1) }
+                        SegmentedButton(!parVerset, { parVerset = false }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Toute la plage", maxLines = 1) }
                     }
                 }
+                Text(if (chaque) "Nombre de fois par verset" else if (plage) "Nombre de fois pour la plage" else "Nombre de fois",
+                    style = MaterialTheme.typography.labelMedium)
+                // Réglage précis (1 à 50) ou en boucle.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilledTonalIconButton(onClick = { fois = if (fois == 0) 50 else (fois - 1).coerceAtLeast(1) }) { Icon(Icons.Filled.Remove, "Moins") }
+                    Text(if (fois == 0) "∞" else "$fois", style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.width(56.dp), textAlign = TextAlign.Center)
+                    FilledTonalIconButton(onClick = { fois = if (fois == 0) 1 else (fois + 1).coerceAtMost(50) }) { Icon(Icons.Filled.Add, "Plus") }
+                    // « En boucle » n'a de sens que pour un verset ou une plage entière.
+                    if (!chaque) FilterChip(fois == 0, { fois = if (fois == 0) 3 else 0 }, label = { Text("En boucle") })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(1, 3, 5, 7, 10).forEach { n -> FilterChip(fois == n, { fois = n }, label = { Text("$n") }) }
+                }
+                Text(
+                    when {
+                        chaque -> "Chaque verset, du $de au $a, sera récité $fois fois avant de passer au suivant, puis la lecture s'arrêtera."
+                        plage && fois == 0 -> "Les versets $de à $a seront répétés en boucle."
+                        plage -> "Les versets $de à $a seront récités $fois fois de suite, puis la lecture s'arrêtera."
+                        fois == 0 -> "Le verset $de sera répété en boucle."
+                        else -> "Le verset $de sera récité $fois fois, puis la lecture s'arrêtera."
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = LocalPalette.current.doux,
+                )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onValider(Repetition(sourate, de, a, fois, pauseALaFin = true)); onFermer() }) { Text("Répéter") }
+            TextButton(onClick = {
+                val depart = if (verset in de..a) verset else de
+                onValider(
+                    if (chaque) Repetition(sourate, de, a, fois, pauseALaFin = true, parVerset = true, courant = depart)
+                    else Repetition(sourate, de, a, fois, pauseALaFin = true)
+                )
+                onFermer()
+            }) { Text("Répéter") }
         },
         dismissButton = {
             Row {
-                if (actuelle != null) TextButton(onClick = { onValider(null); onFermer() }) { Text("Arrêter la répétition") }
+                if (actuelle != null) TextButton(onClick = { onValider(null); onFermer() }) { Text("Arrêter") }
                 TextButton(onClick = onFermer) { Text("Annuler") }
             }
         },
