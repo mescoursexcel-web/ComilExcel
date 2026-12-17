@@ -1,6 +1,6 @@
 # AL-QURAN WARSH — القرآن الكريم برواية ورش
 
-Application Android (Kotlin, Jetpack Compose) de lecture du Saint Coran selon la riwaya **Warsh ‘an Nafi‘**, Mushaf de Médine. Version 3.0 : lecture du Coran, lecteur audio Warsh et mémorisation (hifz). La lecture du texte fonctionne entièrement hors connexion ; Internet ne sert qu'à écouter en ligne et à télécharger les récitations.
+Application Android (Kotlin, Jetpack Compose) de lecture du Saint Coran selon la riwaya **Warsh ‘an Nafi‘**, Mushaf de Médine. Version 4.0 : lecture du Coran, lecteur audio Warsh, mémorisation (hifz) et école de tajwid Warsh. La lecture du texte fonctionne entièrement hors connexion ; Internet ne sert qu'à écouter en ligne et à télécharger les récitations.
 
 ## 1. Installer l'APK
 
@@ -42,6 +42,12 @@ Compilation sur PC : ouvrir le dossier `QuranWarsh` dans Android Studio, puis **
 - *Historique* de toutes les séances ; *Programme* : ordre d'apprentissage (Al-Fâtiha puis Juz ‘Amma à rebours, 114 → 1, 1 → 114, ou liste personnelle), objectifs quotidiens et hebdomadaires, nombre de répétitions, rappel quotidien à l'heure choisie.
 - Le masquage ne modifie jamais le texte : les mots masqués sont seulement rendus invisibles.
 
+**École de tajwid Warsh** (tuile « Tajwid Warsh ») : 13 leçons sur trois niveaux.
+- *Débutant* : la riwaya Warsh ‘an Nâfi‘ ; les signes du Mushaf ; nûn sâkin et tanwîn ; mîm sâkin et silat mîm al-jam‘.
+- *Intermédiaire* : les prolongations (6 temps pour le muttasil et le munfasil) ; madd al-badal et madd al-lîn ; le hamza (ibdâl, tashîl) ; le naql.
+- *Avancé* : taqlîl et imâla ; tarqîq et tafkhîm du râ’ ; taghlîz du lâm ; waqf et ibtidâ’ ; autres particularités (idghâm du dâl de qad, yâ’ al-idhâfa, yâ’ az-zawâ’id).
+- Chaque leçon : explication, exemples tirés du texte officiel avec le mot concerné surligné, écoute de l'exemple (1 ou 3 fois), exercices corrigés et évaluation. Une leçon est réussie à 70 % ; le meilleur score est gardé et sauvegardé avec vos données.
+
 **Paramètres** : thème clair / sombre / système, taille du texte (lecture et Mushaf, avec aperçu), mode d'ouverture des sourates, écran allumé, objectif quotidien, sauvegarde et restauration (fichier JSON), état d'intégrité du texte, sources.
 
 ## 3. Authenticité du texte
@@ -59,6 +65,13 @@ Empreinte de référence : `ccd873d4d74f0b38ae67cf816d65e09674a3fb8afb405b4406de
 - La lecture complète du rendu à l'écran (signes de Warsh, pauses, sajda) sur au moins deux téléphones.
 - Le mode Mushaf : un verset qui commence en bas d'une page et se termine sur la suivante est affiché en entier sur sa première page (la source ne donne pas le découpage par ligne).
 - Les signes ۞ : la liste reprend ceux présents dans le texte officiel. La numérotation des hizb (1 à 60) et de leurs fractions n'est pas encore affichée : la source ne la fournit pas, et elle ne sera pas déduite par calcul. Elle viendra d'une table officielle vérifiée.
+
+### Tajwid : contrôle et validation
+
+- Le contenu est dans `app/src/main/assets/tajwid_warsh.json` : un enseignant peut le relire et le corriger sans toucher au code.
+- Les exemples ne contiennent pas de texte coranique recopié : seulement une référence (sourate:verset) et le mot à surligner. L'application affiche le verset depuis la base vérifiée.
+- `outils/verifier_tajwid.py` vérifie à chaque compilation que les 55 exemples existent bien dans leur verset et que chaque question a une bonne réponse valide.
+- **À faire valider par une personne compétente en riwaya Warsh** (exigence du cahier des charges) : l'exactitude de chaque règle, des durées et des exceptions, et le choix des exemples. L'application l'indique en tête de l'école de tajwid.
 
 ### Audio : choix de la source et contrôles
 
@@ -82,5 +95,5 @@ Empreinte de référence : `ccd873d4d74f0b38ae67cf816d65e09674a3fb8afb405b4406de
 
 ## 6. Prochaines versions
 
-- **V4** : traduction française et tafsir avec sources citées. Point à régler : les traductions disponibles sont numérotées selon Hafs ; il faudra une table de correspondance Hafs ↔ Warsh vérifiée avant de les afficher en face des versets.
-- **V5** : école de tajwid Warsh (contenus à faire valider), widget, partage en image.
+- Widget Android de reprise de lecture, partage de versets en image.
+- Traduction et tafsir : mis de côté pour l'instant (les traductions disponibles suivent la numérotation Hafs).
