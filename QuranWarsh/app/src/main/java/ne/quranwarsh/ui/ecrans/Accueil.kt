@@ -204,11 +204,11 @@ fun EcranAccueil(vm: AppViewModel, coran: Coran, nav: NavHostController) {
                 Tuile("Juz et hizb", Icons.Filled.ViewModule) { nav.navigate("index?onglet=1") },
                 Tuile("Mushaf", Icons.Filled.AutoStories) { nav.navigate("mushaf/${if (r.dernierMode.isEmpty()) 1 else r.dernierePage}") },
                 Tuile("Lecteur audio", Icons.Filled.Headphones) { nav.navigate("audio") },
-                Tuile("Recherche", Icons.Filled.Search) { nav.navigate("recherche") },
-                Tuile("Favoris", Icons.Filled.Star) { nav.navigate("carnet?onglet=0") },
-                Tuile("Signets", Icons.Filled.Bookmark) { nav.navigate("carnet?onglet=2") },
-                Tuile("Historique", Icons.Filled.History) { nav.navigate("carnet?onglet=3") },
                 Tuile("Mémorisation", Icons.Filled.Psychology) { nav.navigate("hifz") },
+                Tuile("Tajwid Warsh", Icons.Filled.School) { nav.navigate("tajwid") },
+                Tuile("Recherche", Icons.Filled.Search) { nav.navigate("recherche") },
+                Tuile("Mon carnet", Icons.Filled.Star) { nav.navigate("carnet?onglet=0") },
+                Tuile("Historique", Icons.Filled.History) { nav.navigate("carnet?onglet=3") },
             )
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = 3) {
                 tuiles.forEach { t -> CarteTuile(t, Modifier.weight(1f)) }
@@ -244,12 +244,6 @@ fun EcranAccueil(vm: AppViewModel, coran: Coran, nav: NavHostController) {
                 }
             }
 
-            // Modules des prochaines versions
-            Text("Prochaines versions", style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Bientot("Tajwid", Icons.Filled.School, Modifier.weight(1f))
-                Bientot("Traduction", Icons.Filled.Translate, Modifier.weight(1f))
-            }
             Spacer(Modifier.navigationBarsPadding().height(8.dp))
         }
     }

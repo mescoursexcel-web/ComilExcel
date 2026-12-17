@@ -17,7 +17,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ne.quranwarsh.data.Carnet
 import ne.quranwarsh.data.Coran
+import ne.quranwarsh.data.EcoleTajwid
 import ne.quranwarsh.data.Favori
+import ne.quranwarsh.data.Tajwid
 import ne.quranwarsh.data.Hifz
 import ne.quranwarsh.data.PassageHifz
 import ne.quranwarsh.data.SeanceHifz
@@ -80,6 +82,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _seancesHifz = MutableStateFlow<List<SeanceHifz>>(emptyList())
     val seancesHifz: StateFlow<List<SeanceHifz>> = _seancesHifz.asStateFlow()
 
+    /** Leçons de tajwid, chargées à la première ouverture de l'école. */
+    val ecoleTajwid: EcoleTajwid by lazy { Tajwid.charger(getApplication()) }
+    private val _scoresTajwid = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val scoresTajwid: StateFlow<Map<String, Int>> = _scoresTajwid.asStateFlow()
+
+    fun enregistrerScore(lecon: String, score: Int) {
+        viewModelScope.launch(Dispatchers.IO) { carnet.enregistrerScore(lecon, score); _scoresTajwid.value = carnet.scoresTajwid() }
+    }
+
     private val _versetDuJour = MutableStateFlow<Verset?>(null)
     val versetDuJour: StateFlow<Verset?> = _versetDuJour.asStateFlow()
 
@@ -141,6 +152,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _historique.value = carnet.historique()
             _stats.value = Statistiques(carnet.nbPagesLues(), carnet.nbPagesLuesAujourdhui(), carnet.pagesParJour())
             rafraichirHifz()
+            _scoresTajwid.value = carnet.scoresTajwid()
         }
     }
 

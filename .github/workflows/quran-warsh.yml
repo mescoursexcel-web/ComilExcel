@@ -26,6 +26,7 @@ jobs:
           python3 outils/construire_base.py donnees/warshData_v10.json /tmp/controle.db /tmp/IntegriteCoran.kt
           diff /tmp/IntegriteCoran.kt app/src/main/java/ne/quranwarsh/data/IntegriteCoran.kt
           python3 outils/verifier_base.py app/src/main/assets/quran_warsh.db donnees/warshData_v10.json
+          python3 outils/verifier_tajwid.py app/src/main/assets/tajwid_warsh.json app/src/main/assets/quran_warsh.db
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

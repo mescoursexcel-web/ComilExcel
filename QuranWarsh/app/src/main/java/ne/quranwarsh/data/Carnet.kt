@@ -33,7 +33,7 @@ object Revision {
 data class Passage(val id: Long, val sourate: Int, val verset: Int, val page: Int, val mode: String, val date: Long)
 
 /** Données personnelles (favoris, notes, signets, historique, pages lues), stockées sur le téléphone. */
-class Carnet(context: Context) : SQLiteOpenHelper(context, "carnet.db", null, 2) {
+class Carnet(context: Context) : SQLiteOpenHelper(context, "carnet.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE favoris(sourate INTEGER NOT NULL, verset INTEGER NOT NULL, collection TEXT NOT NULL, date INTEGER NOT NULL, PRIMARY KEY(sourate, verset, collection))")
@@ -42,10 +42,31 @@ class Carnet(context: Context) : SQLiteOpenHelper(context, "carnet.db", null, 2)
         db.execSQL("CREATE TABLE historique(id INTEGER PRIMARY KEY AUTOINCREMENT, sourate INTEGER NOT NULL, verset INTEGER NOT NULL, page INTEGER NOT NULL, mode TEXT NOT NULL, date INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE pages_lues(page INTEGER PRIMARY KEY, date INTEGER NOT NULL)")
         creerTablesHifz(db)
+        creerTableTajwid(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) creerTablesHifz(db)
+        if (oldVersion < 3) creerTableTajwid(db)
+    }
+
+    private fun creerTableTajwid(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS tajwid(lecon TEXT PRIMARY KEY, meilleur INTEGER NOT NULL, essais INTEGER NOT NULL, date INTEGER NOT NULL)")
+    }
+
+    // ---------- Tajwid ----------
+    /** Meilleur score (en %) de chaque leçon. */
+    fun scoresTajwid(): Map<String, Int> = readableDatabase.rawQuery("SELECT lecon, meilleur FROM tajwid", null)
+        .use { c -> buildMap { while (c.moveToNext()) put(c.getString(0), c.getInt(1)) } }
+
+    fun enregistrerScore(lecon: String, score: Int) {
+        val db = writableDatabase
+        val ancien = db.rawQuery("SELECT meilleur, essais FROM tajwid WHERE lecon=?", arrayOf(lecon))
+            .use { c -> if (c.moveToFirst()) c.getInt(0) to c.getInt(1) else null }
+        db.insertWithOnConflict("tajwid", null, ContentValues().apply {
+            put("lecon", lecon); put("meilleur", maxOf(score, ancien?.first ?: 0)); put("essais", (ancien?.second ?: 0) + 1)
+            put("date", System.currentTimeMillis())
+        }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     private fun creerTablesHifz(db: SQLiteDatabase) {
@@ -197,6 +218,11 @@ class Carnet(context: Context) : SQLiteOpenHelper(context, "carnet.db", null, 2)
         o.put("hifz_sessions", JSONArray().apply {
             sessionsHifz(5000).forEach { put(JSONObject().put("date", it.date).put("sourate", it.sourate).put("de", it.de).put("a", it.a).put("type", it.type).put("note", it.note)) }
         })
+        o.put("tajwid", JSONArray().apply {
+            readableDatabase.rawQuery("SELECT lecon, meilleur, essais, date FROM tajwid", null).use { c ->
+                while (c.moveToNext()) put(JSONObject().put("lecon", c.getString(0)).put("meilleur", c.getInt(1)).put("essais", c.getInt(2)).put("date", c.getLong(3)))
+            }
+        })
         o.put("pages_lues", JSONArray().apply {
             readableDatabase.rawQuery("SELECT page, date FROM pages_lues", null).use { c ->
                 while (c.moveToNext()) put(JSONObject().put("page", c.getInt(0)).put("date", c.getLong(1)))
@@ -212,7 +238,7 @@ class Carnet(context: Context) : SQLiteOpenHelper(context, "carnet.db", null, 2)
         var n = 0
         db.beginTransaction()
         try {
-            listOf("favoris", "notes", "signets", "historique", "pages_lues", "hifz", "hifz_sessions").forEach { db.delete(it, null, null) }
+            listOf("favoris", "notes", "signets", "historique", "pages_lues", "hifz", "hifz_sessions", "tajwid").forEach { db.delete(it, null, null) }
             fun tab(nom: String, f: (JSONObject) -> ContentValues) {
                 val a = o.optJSONArray(nom) ?: return
                 for (i in 0 until a.length()) { db.insertWithOnConflict(nom, null, f(a.getJSONObject(i)), SQLiteDatabase.CONFLICT_REPLACE); n++ }
@@ -223,6 +249,7 @@ class Carnet(context: Context) : SQLiteOpenHelper(context, "carnet.db", null, 2)
             tab("historique") { ContentValues().apply { put("sourate", it.getInt("sourate")); put("verset", it.getInt("verset")); put("page", it.getInt("page")); put("mode", it.optString("mode", "lecture")); put("date", it.optLong("date")) } }
             tab("pages_lues") { ContentValues().apply { put("page", it.getInt("page")); put("date", it.optLong("date")) } }
             tab("hifz") { ContentValues().apply { put("sourate", it.getInt("sourate")); put("verset", it.getInt("verset")); put("boite", it.optInt("boite")); put("prochaine", it.optLong("prochaine")); put("derniere", it.optLong("derniere")); put("debut", it.optLong("debut")); put("nb", it.optInt("nb")) } }
+            tab("tajwid") { ContentValues().apply { put("lecon", it.getString("lecon")); put("meilleur", it.optInt("meilleur")); put("essais", it.optInt("essais")); put("date", it.optLong("date")) } }
             tab("hifz_sessions") { ContentValues().apply { put("date", it.optLong("date")); put("sourate", it.getInt("sourate")); put("de", it.getInt("de")); put("a", it.getInt("a")); put("type", it.optString("type", "revision")); put("note", it.optInt("note")) } }
             db.setTransactionSuccessful()
         } finally {

@@ -31,6 +31,8 @@ import ne.quranwarsh.ui.AppViewModel
 import ne.quranwarsh.ui.ecrans.EcranAccueil
 import ne.quranwarsh.ui.ecrans.EcranAudio
 import ne.quranwarsh.ui.ecrans.EcranHifz
+import ne.quranwarsh.ui.ecrans.EcranLecon
+import ne.quranwarsh.ui.ecrans.EcranTajwid
 import ne.quranwarsh.ui.ecrans.EcranSeanceHifz
 import ne.quranwarsh.ui.ecrans.EcranCarnet
 import ne.quranwarsh.ui.ecrans.EcranIndex
@@ -111,6 +113,10 @@ private fun Navigation(vm: AppViewModel, coran: Coran) {
         composable("parametres") { EcranParametres(vm, coran, nav) }
         composable("audio") { EcranAudio(vm, coran, nav) }
         composable("hifz") { EcranHifz(vm, coran, nav) }
+        composable("tajwid") { EcranTajwid(vm, coran, nav) }
+        composable("tajwid/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+            EcranLecon(vm, coran, nav, e.arguments?.getString("id") ?: "")
+        }
         composable(
             "hifz/seance/{s}/{de}/{a}/{type}",
             arguments = listOf(
