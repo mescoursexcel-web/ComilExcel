@@ -1,6 +1,12 @@
 package ne.cleanmasterpro.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,11 +79,12 @@ fun BarreSuppression(ui: Interface, modele: ModeleVue, limite: Set<String>? = nu
     var confirmer by remember { mutableStateOf(false) }
     val choix = remember(ui.selection, ui.resultat, limite) { modele.selectionnes(limite) }
     val total = choix.sumOf { it.taille }
-    Button(
-        onClick = { confirmer = true },
-        enabled = choix.isNotEmpty(),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(52.dp)
-    ) { Text("Supprimer ${choix.size} élément(s) · ${taille(total)}") }
+    BoutonPilule(
+        "Nettoyer · ${choix.size} élément(s) · ${taille(total)}",
+        { confirmer = true },
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(56.dp),
+        choix.isNotEmpty()
+    )
 
     if (confirmer) AlertDialog(
         onDismissRequest = { confirmer = false },
@@ -100,16 +107,7 @@ fun Nettoyage(ui: Interface, modele: ModeleVue) {
     val r = ui.resultat
 
     if (ui.enCours) {
-        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-            Text(if (ui.suppression) "Nettoyage en cours" else "Analyse en cours", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            val a = ui.avancement
-            val barre = Modifier.fillMaxWidth().padding(vertical = 16.dp).height(8.dp)
-            if (a == null) LinearProgressIndicator(barre) else LinearProgressIndicator(progress = { a }, modifier = barre)
-            Text(ui.message)
-            OutlinedButton(onClick = modele::annuler, modifier = Modifier.padding(top = 16.dp)) {
-                Text(if (ui.suppression) "Arrêter (les fichiers déjà supprimés le restent)" else "Annuler")
-            }
-        }
+        Progression(ui, modele)
         return
     }
 
@@ -132,30 +130,47 @@ fun Nettoyage(ui: Interface, modele: ModeleVue) {
                 }
             } else {
                 item {
-                    Carte {
-                        Text("Espace récupérable : ${taille(r.recuperable)}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("${r.nombreFichiers} fichiers examinés. Seuls les éléments sans risque sont cochés ; vérifiez le reste avant de cocher.")
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Voici ce qui a été trouvé", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("Récupérable")
+                        Text(
+                            taille(r.recuperable), fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        val coches = remember(ui.selection, r) { modele.selectionnes().sumOf { it.taille } }
+                        Text(
+                            "Total sélectionné : ${taille(coches)}",
+                            modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .padding(horizontal = 14.dp, vertical = 4.dp),
+                            fontSize = 13.sp
+                        )
+                        Text("${r.nombreFichiers} fichiers examinés", fontSize = 12.sp)
                         if (r.parCategorie.isEmpty()) Text("Rien à nettoyer dans les catégories choisies.")
-                        OutlinedButton(onClick = { modele.analyser(r.approfondie) }) { Text("Relancer l'analyse") }
+                        TextButton(onClick = { modele.analyser(r.approfondie) }) { Text("Relancer l'analyse") }
                     }
                 }
                 Categorie.entries.forEach { cat ->
                     val elements = r.parCategorie[cat] ?: return@forEach
                     item(key = cat.name) {
-                        Carte(Modifier.clickable { ouverte = if (ouverte == cat) null else cat }) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                // Les doublons et fichiers personnels se cochent un par un.
-                                if (cat.sur) Checkbox(
-                                    elements.all { it.chemin in ui.selection },
-                                    { modele.cocher(elements.map { it.chemin }, it) }
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(cat.titre, fontWeight = FontWeight.Bold)
-                                    Text("${elements.size} élément(s) · ${taille(elements.sumOf { it.taille })}")
-                                    Text(cat.explication, fontSize = 12.sp)
-                                }
-                                Icon(if (ouverte == cat) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, "Détails")
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .clickable { ouverte = if (ouverte == cat) null else cat }
+                                .padding(horizontal = 4.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Les doublons et fichiers personnels se cochent un par un.
+                            if (cat.sur) Checkbox(
+                                elements.all { it.chemin in ui.selection },
+                                { modele.cocher(elements.map { it.chemin }, it) }
+                            ) else Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(cat.titre, fontWeight = FontWeight.Bold)
+                                Text("${elements.size} élément(s)", fontSize = 12.sp)
+                                if (ouverte == cat) Text(cat.explication, fontSize = 12.sp)
                             }
+                            Text(taille(elements.sumOf { it.taille }), fontWeight = FontWeight.Bold)
+                            Icon(if (ouverte == cat) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, "Détails")
                         }
                     }
                     if (cat == Categorie.DOUBLONS) item(key = "toutesCopies") {

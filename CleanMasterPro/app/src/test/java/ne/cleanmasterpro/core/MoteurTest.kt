@@ -37,6 +37,15 @@ class MoteurTest {
         assertEquals(1, Analyseur(tmp.root).analyser(options).doublons.size)
     }
 
+    @Test fun resultatMisAJourApresSuppression() {
+        ecrire("Pictures/a.jpg", "identique", 5)
+        val b = ecrire("Download/b.jpg", "identique")
+        val r = Analyseur(tmp.root).analyser(options).sans(setOf(b.path))
+        assertTrue(r.doublons.isEmpty())
+        assertFalse(Categorie.DOUBLONS in r.parCategorie)
+        assertEquals(1, r.familles.getValue(Famille.IMAGES).size)
+    }
+
     @Test fun unExemplaireResteToujours() {
         val a = ecrire("Pictures/a.jpg", "identique", 5)
         val b = ecrire("Download/b.jpg", "identique")

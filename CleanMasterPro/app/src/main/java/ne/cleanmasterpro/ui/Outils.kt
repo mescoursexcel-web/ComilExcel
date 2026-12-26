@@ -7,7 +7,19 @@ import android.net.Uri
 import android.os.BatteryManager
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -153,6 +165,14 @@ private fun lireBatterie(c: Context): List<Pair<String, String>> {
 }
 
 @Composable
+private fun Tuile(nom: String, valeur: String?, modifier: Modifier = Modifier) {
+    Carte(modifier) {
+        Text(nom, fontSize = 12.sp)
+        Text(valeur ?: "—", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
 fun EcranBatterie(ui: Interface, actualiser: () -> Unit, versApplications: () -> Unit) {
     val c = LocalContext.current
     var mesures by remember { mutableStateOf(lireBatterie(c)) }
@@ -164,13 +184,38 @@ fun EcranBatterie(ui: Interface, actualiser: () -> Unit, versApplications: () ->
         }
     }
     val e = ui.etat
+    val valeurs = mesures.toMap()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Carte {
-            Text("Batterie ${e.batterie?.let { "$it %" } ?: ""}", fontWeight = FontWeight.Bold)
-            mesures.forEach { (nom, valeur) -> Text("$nom : $valeur") }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Vert).padding(20.dp)) {
+            Text("Santé de la batterie", color = Color.White)
+            Text(valeurs["Santé"] ?: "Non communiquée", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        }
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Tuile("Statut", valeurs["État"])
+                Tuile("Température", valeurs["Température"])
+            }
+            // Niveau : la hauteur verte suit la charge réelle.
+            val niveau = (e.batterie ?: 0) / 100f
+            Box(
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            ) {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(niveau).background(Menthe.copy(alpha = 0.7f)))
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Niveau", fontSize = 12.sp)
+                    Text(e.batterie?.let { "$it %" } ?: "—", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        listOf("Tension" to "Technologie", "Échauffement signalé par Android" to null).forEach { (gauche, droite) ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Tuile(gauche, valeurs[gauche], Modifier.weight(1f))
+                if (droite != null) Tuile(droite, valeurs[droite], Modifier.weight(1f))
+            }
         }
         Carte {
             Text("Mémoire vive", fontWeight = FontWeight.Bold)

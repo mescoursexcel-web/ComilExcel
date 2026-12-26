@@ -136,7 +136,16 @@ class ModeleVue(application: Application) : AndroidViewModel(application) {
                         getApplication(), bilan.supprimes.map { it.chemin }.toTypedArray(), null, null
                     )
                     actualiser()
-                    ui.update { it.copy(bilan = bilan, resultat = null, selection = emptySet(), similaires = null) }
+                    val partis = bilan.supprimes.map { it.chemin }.toSet()
+                    ui.update {
+                        it.copy(
+                            bilan = bilan,
+                            resultat = r.sans(partis),
+                            selection = it.selection - partis,
+                            similaires = it.similaires?.map { g -> g.filter { e -> e.chemin !in partis } }
+                                ?.filter { g -> g.size > 1 }
+                        )
+                    }
                     val effaces = bilan.supprimes.map { it.chemin }.toHashSet()
                     val parCategorie = r.parCategorie.mapNotNull { (cat, v) ->
                         val n = v.count { it.chemin in effaces }

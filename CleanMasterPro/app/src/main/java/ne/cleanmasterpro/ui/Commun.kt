@@ -48,15 +48,15 @@ fun ThemeApp(theme: Theme, contenu: @Composable () -> Unit) {
         Theme.SOMBRE -> true
     }
     val couleurs = if (sombre) darkColorScheme(
-        primary = Color(0xFF9DB8FF), secondary = Color(0xFFB9A2FF),
-        background = Color(0xFF121218), surface = Color(0xFF121218),
-        surfaceContainer = Color(0xFF1A1A23), surfaceContainerHighest = Color(0xFF23232F),
-        primaryContainer = Color(0xFF26346B), secondaryContainer = Color(0xFF352A66)
+        primary = Lavande, onPrimary = Encre, secondary = Color(0xFFB9A2FF),
+        background = Color(0xFF191A2C), surface = Color(0xFF191A2C),
+        surfaceContainer = Nuit, surfaceContainerHighest = Color(0xFF2B2D47),
+        primaryContainer = Color(0xFF3A3570), secondaryContainer = Color(0xFF37345F)
     ) else lightColorScheme(
-        primary = Bleu, secondary = Violet,
-        background = Color(0xFFF6F7FC), surface = Color(0xFFF6F7FC),
+        primary = Violet, secondary = Violet,
+        background = Color(0xFFE6F0FE), surface = Color(0xFFE6F0FE),
         surfaceContainer = Color.White, surfaceContainerHighest = Color.White,
-        primaryContainer = Color(0xFFDDE6FF), secondaryContainer = Color(0xFFE9E0FF)
+        primaryContainer = Color(0xFFCFE0FB), secondaryContainer = Color(0xFFE4DCFF)
     )
     MaterialTheme(colorScheme = couleurs, content = contenu)
 }

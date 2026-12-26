@@ -21,6 +21,19 @@ data class Resultat(
         get() = parCategorie.filterKeys { it != Categorie.VOLUMINEUX }.values.flatten()
             .distinctBy { it.chemin }.sumOf { it.taille }
 
+    /** Le même résultat, privé des fichiers supprimés. */
+    fun sans(chemins: Set<String>): Resultat {
+        val groupes = doublons.map { g -> g.filter { it.chemin !in chemins } }.filter { it.size > 1 }
+        val categories = parCategorie.mapValues { (c, v) ->
+            if (c == Categorie.DOUBLONS) groupes.flatMap { it.drop(1) } else v.filter { it.chemin !in chemins }
+        }.filterValues { it.isNotEmpty() }
+        return copy(
+            parCategorie = categories,
+            doublons = groupes,
+            familles = familles.mapValues { (_, v) -> v.filter { it.chemin !in chemins } }
+        )
+    }
+
     val preselection: Set<String>
         get() = parCategorie.filterKeys { it.sur }.values.flatten().map { it.chemin }.toSet()
 }
