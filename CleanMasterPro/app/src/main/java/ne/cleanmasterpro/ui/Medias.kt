@@ -37,6 +37,12 @@ import ne.cleanmasterpro.core.protege
 
 private enum class Vue(val titre: String) { DOUBLONS("Doublons"), VIDEOS("Vidéos"), SIMILAIRES("Similaires"), CAPTURES("Captures"), RANGER("Ranger") }
 
+private enum class Genre(val titre: String, val familles: Set<Famille>) {
+    PHOTOS("Photos", setOf(Famille.IMAGES)),
+    VIDEOS("Vidéos", setOf(Famille.VIDEOS)),
+    DOCUMENTS("Documents", setOf(Famille.PDF, Famille.DOCUMENTS))
+}
+
 @Composable
 fun Progression(ui: Interface, modele: ModeleVue) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
@@ -62,6 +68,7 @@ private fun DemandeAnalyse(ui: Interface, modele: ModeleVue) {
 @Composable
 fun EcranMedias(ui: Interface, modele: ModeleVue) {
     var vue by rememberSaveable { mutableStateOf(Vue.DOUBLONS) }
+    var genre by rememberSaveable { mutableStateOf(Genre.PHOTOS) }
     if (ui.enCours) {
         Progression(ui, modele)
         return
@@ -81,8 +88,8 @@ fun EcranMedias(ui: Interface, modele: ModeleVue) {
                 .filter { "/screenshots/" in it.chemin.lowercase() && it.modifie < limite }
                 .sortedBy { it.modifie }
         }
-        val doublons = remember(r) {
-            r?.doublons.orEmpty().filter { g -> g.all { famille(it.nom) == Famille.IMAGES } }
+        val doublons = remember(r, genre) {
+            r?.doublons.orEmpty().filter { g -> g.all { famille(it.nom) in genre.familles } }
         }
         val visibles: List<Element> = when (vue) {
             Vue.DOUBLONS -> doublons.flatten()
@@ -94,15 +101,20 @@ fun EcranMedias(ui: Interface, modele: ModeleVue) {
             if (r == null) item { DemandeAnalyse(ui, modele) }
             else if (vue == Vue.DOUBLONS) {
                 item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Genre.entries.forEach { g -> FilterChip(genre == g, { genre = g }, { Text(g.titre) }) }
+                    }
+                }
+                item {
                     Carte {
                         if (!r.approfondie) {
-                            Text("La recherche des photos en double demande une analyse approfondie.")
+                            Text("La recherche des doublons demande une analyse approfondie.")
                             Button(onClick = { modele.analyser(true) }) { Text("Lancer l'analyse approfondie") }
                         } else if (doublons.isEmpty()) {
-                            Text("Aucune photo en double. Vérifiez que la catégorie « Fichiers en double » est cochée dans les réglages.")
+                            Text("Aucun doublon dans « ${genre.titre} ». Vérifiez que la catégorie « Fichiers en double » est cochée dans les réglages.")
                         } else {
                             val copies = doublons.sumOf { it.size - 1 }
-                            Text("${doublons.size} photo(s) ont des copies identiques : $copies copie(s) en trop.")
+                            Text("${genre.titre} : ${doublons.size} fichier(s) ont des copies identiques, $copies copie(s) en trop (${taille(doublons.sumOf { g -> g.drop(1).sumOf { it.taille } })}).")
                             Button(onClick = { modele.cocherSaufUn(doublons) }) { Text("Tout sélectionner (garder une de chaque)") }
                             OutlinedButton(onClick = { modele.cocher(visibles.map { it.chemin }, false) }) { Text("Tout désélectionner") }
                         }

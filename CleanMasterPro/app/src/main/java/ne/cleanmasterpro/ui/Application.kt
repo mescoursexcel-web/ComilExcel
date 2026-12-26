@@ -36,7 +36,7 @@ enum class Onglet(val titre: String) {
 }
 
 enum class Outil(val titre: String) {
-    APPLICATIONS("Applications"), BATTERIE("Batterie et mémoire"), MEDIAS("Photos et rangement"), MESSAGERIES("WhatsApp et Telegram")
+    APPLICATIONS("Applications"), BATTERIE("Batterie et mémoire"), MEDIAS("Doublons, médias et rangement"), MESSAGERIES("WhatsApp et Telegram")
 }
 
 @Composable

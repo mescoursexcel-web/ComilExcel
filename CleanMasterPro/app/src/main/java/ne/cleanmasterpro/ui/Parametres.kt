@@ -100,7 +100,7 @@ fun Parametres(ui: Interface, modele: ModeleVue) {
         }
         Carte {
             Text("Confidentialité", fontWeight = FontWeight.Bold)
-            Text("Aucune connexion Internet, aucune publicité, aucune donnée envoyée. Version 2.1")
+            Text("Aucune connexion Internet, aucune publicité, aucune donnée envoyée. Version 2.2")
         }
     }
 
