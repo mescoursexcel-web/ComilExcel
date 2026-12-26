@@ -158,6 +158,11 @@ fun Nettoyage(ui: Interface, modele: ModeleVue) {
                             }
                         }
                     }
+                    if (cat == Categorie.DOUBLONS) item(key = "toutesCopies") {
+                        Button(onClick = { modele.cocherSaufUn(r.doublons) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Cocher toutes les copies, garder une de chaque")
+                        }
+                    }
                     if (ouverte == cat) {
                         if (cat == Categorie.DOUBLONS) {
                             r.doublons.forEachIndexed { i, groupe ->

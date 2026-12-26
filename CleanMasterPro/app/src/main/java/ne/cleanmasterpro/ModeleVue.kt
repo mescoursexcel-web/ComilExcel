@@ -100,6 +100,13 @@ class ModeleVue(application: Application) : AndroidViewModel(application) {
         ui.update { it.copy(selection = if (oui) it.selection + chemins else it.selection - chemins.toSet()) }
     }
 
+    /** Coche toutes les copies de chaque groupe et décoche le premier, qui est conservé. */
+    fun cocherSaufUn(groupes: List<List<Element>>) {
+        cocher(groupes.flatMap { g -> g.drop(1).map { it.chemin } }, true)
+        // Décochés en dernier : un fichier présent dans deux groupes reste conservé.
+        cocher(groupes.map { it.first().chemin }, false)
+    }
+
     /** Éléments affichables de l'analyse, indexés par chemin. */
     fun selectionnes(limite: Set<String>? = null): List<Element> {
         val s = ui.value

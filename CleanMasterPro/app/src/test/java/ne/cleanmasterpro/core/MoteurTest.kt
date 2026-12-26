@@ -31,6 +31,12 @@ class MoteurTest {
         assertTrue("les doublons ne sont jamais cochés d'office", r.preselection.isEmpty())
     }
 
+    @Test fun doublonsDesMediasWhatsApp() {
+        ecrire("Android/media/com.whatsapp/WhatsApp/Media/a.jpg", "photo", 2)
+        ecrire("DCIM/b.jpg", "photo")
+        assertEquals(1, Analyseur(tmp.root).analyser(options).doublons.size)
+    }
+
     @Test fun unExemplaireResteToujours() {
         val a = ecrire("Pictures/a.jpg", "identique", 5)
         val b = ecrire("Download/b.jpg", "identique")

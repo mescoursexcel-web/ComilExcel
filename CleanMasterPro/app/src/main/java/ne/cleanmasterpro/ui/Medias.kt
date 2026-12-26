@@ -1,5 +1,7 @@
 package ne.cleanmasterpro.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,9 +32,10 @@ import ne.cleanmasterpro.Interface
 import ne.cleanmasterpro.ModeleVue
 import ne.cleanmasterpro.core.Element
 import ne.cleanmasterpro.core.Famille
+import ne.cleanmasterpro.core.famille
 import ne.cleanmasterpro.core.protege
 
-private enum class Vue(val titre: String) { VIDEOS("Vidéos"), SIMILAIRES("Similaires"), CAPTURES("Captures"), RANGER("Ranger") }
+private enum class Vue(val titre: String) { DOUBLONS("Doublons"), VIDEOS("Vidéos"), SIMILAIRES("Similaires"), CAPTURES("Captures"), RANGER("Ranger") }
 
 @Composable
 fun Progression(ui: Interface, modele: ModeleVue) {
@@ -58,14 +61,14 @@ private fun DemandeAnalyse(ui: Interface, modele: ModeleVue) {
 
 @Composable
 fun EcranMedias(ui: Interface, modele: ModeleVue) {
-    var vue by rememberSaveable { mutableStateOf(Vue.VIDEOS) }
+    var vue by rememberSaveable { mutableStateOf(Vue.DOUBLONS) }
     if (ui.enCours) {
         Progression(ui, modele)
         return
     }
     val r = ui.resultat
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Vue.entries.forEach { v -> FilterChip(vue == v, { vue = v }, { Text(v.titre) }) }
         }
         if (vue == Vue.RANGER) {
@@ -78,19 +81,55 @@ fun EcranMedias(ui: Interface, modele: ModeleVue) {
                 .filter { "/screenshots/" in it.chemin.lowercase() && it.modifie < limite }
                 .sortedBy { it.modifie }
         }
+        val doublons = remember(r) {
+            r?.doublons.orEmpty().filter { g -> g.all { famille(it.nom) == Famille.IMAGES } }
+        }
         val visibles: List<Element> = when (vue) {
+            Vue.DOUBLONS -> doublons.flatten()
             Vue.VIDEOS -> r?.familles?.get(Famille.VIDEOS).orEmpty().take(200)
             Vue.CAPTURES -> captures
             else -> ui.similaires.orEmpty().flatten()
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (r == null) item { DemandeAnalyse(ui, modele) }
-            else if (vue == Vue.SIMILAIRES) {
+            else if (vue == Vue.DOUBLONS) {
+                item {
+                    Carte {
+                        if (!r.approfondie) {
+                            Text("La recherche des photos en double demande une analyse approfondie.")
+                            Button(onClick = { modele.analyser(true) }) { Text("Lancer l'analyse approfondie") }
+                        } else if (doublons.isEmpty()) {
+                            Text("Aucune photo en double. Vérifiez que la catégorie « Fichiers en double » est cochée dans les réglages.")
+                        } else {
+                            val copies = doublons.sumOf { it.size - 1 }
+                            Text("${doublons.size} photo(s) ont des copies identiques : $copies copie(s) en trop.")
+                            Button(onClick = { modele.cocherSaufUn(doublons) }) { Text("Tout sélectionner (garder une de chaque)") }
+                            OutlinedButton(onClick = { modele.cocher(visibles.map { it.chemin }, false) }) { Text("Tout désélectionner") }
+                        }
+                    }
+                }
+                items(doublons, key = { it.first().chemin }) { groupe ->
+                    Carte {
+                        Text("${groupe.size} exemplaires identiques", fontWeight = FontWeight.Bold)
+                        groupe.forEach { e ->
+                            LigneFichier(e, e.chemin in ui.selection) { oui ->
+                                val autres = groupe.count { it.chemin != e.chemin && it.chemin in ui.selection }
+                                if (!oui || autres < groupe.size - 1) modele.cocher(listOf(e.chemin), oui)
+                            }
+                        }
+                    }
+                }
+            } else if (vue == Vue.SIMILAIRES) {
                 item {
                     Carte {
                         Text("Photos qui se ressemblent, sans être forcément identiques. Ouvrez-les avant de cocher.")
                         Button(onClick = modele::chercherSimilaires) { Text("Rechercher") }
-                        ui.similaires?.let { Text("${it.size} groupe(s) trouvé(s)") }
+                        ui.similaires?.let { groupes ->
+                            Text("${groupes.size} groupe(s) trouvé(s)")
+                            if (groupes.isNotEmpty()) OutlinedButton(onClick = { modele.cocherSaufUn(groupes) }) {
+                                Text("Tout sélectionner (garder la plus lourde)")
+                            }
+                        }
                     }
                 }
                 items(ui.similaires.orEmpty(), key = { it.first().chemin }) { groupe ->

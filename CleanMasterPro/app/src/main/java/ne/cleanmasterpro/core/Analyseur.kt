@@ -62,7 +62,7 @@ class Analyseur(private val racine: File) {
                 val cats = categories(relatif, e.taille, e.modifie, maintenant, options.seuilGros)
                 cats.forEach { trouves.getValue(it) += e }
                 if (cats.none { it.sur } && !protege(e.chemin) && famille(e.nom) != Famille.AUTRES &&
-                    !relatif.startsWith("Android/")
+                    (!relatif.startsWith("Android/") || relatif.startsWith("Android/media/"))
                 ) personnels += e
             }
         }
