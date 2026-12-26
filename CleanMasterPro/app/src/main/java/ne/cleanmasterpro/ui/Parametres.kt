@@ -1,6 +1,10 @@
 package ne.cleanmasterpro.ui
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +41,9 @@ fun Parametres(ui: Interface, modele: ModeleVue) {
     val c = LocalContext.current
     val p = ui.preferences
     var vider by remember { mutableStateOf(false) }
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { oui ->
+        if (oui) modele.changer(modele.ui.value.preferences.copy(rappel = true))
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -70,6 +77,16 @@ fun Parametres(ui: Interface, modele: ModeleVue) {
             }
         }
         Carte {
+            Text("Rappel", fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(p.rappel, { oui ->
+                    if (oui && Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    else modele.changer(p.copy(rappel = oui))
+                })
+                Text("Me rappeler chaque semaine de vérifier le stockage")
+            }
+        }
+        Carte {
             Text("Autorisations", fontWeight = FontWeight.Bold)
             Text(if (ui.acces) "Accès aux fichiers : autorisé" else "Accès aux fichiers : non autorisé")
             OutlinedButton(onClick = {
@@ -83,7 +100,7 @@ fun Parametres(ui: Interface, modele: ModeleVue) {
         }
         Carte {
             Text("Confidentialité", fontWeight = FontWeight.Bold)
-            Text("Aucune connexion Internet, aucune publicité, aucune donnée envoyée. Version 1.0")
+            Text("Aucune connexion Internet, aucune publicité, aucune donnée envoyée. Version 2.0")
         }
     }
 

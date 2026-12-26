@@ -40,7 +40,7 @@ import ne.cleanmasterpro.Interface
 import ne.cleanmasterpro.ModeleVue
 
 @Composable
-fun Accueil(ui: Interface, modele: ModeleVue, versNettoyage: () -> Unit) {
+fun Accueil(ui: Interface, modele: ModeleVue, ouvrir: (Outil) -> Unit, versNettoyage: () -> Unit) {
     val e = ui.etat
     val demander = demandeurAcces(modele::actualiser)
     val part by animateFloatAsState(
@@ -98,6 +98,13 @@ fun Accueil(ui: Interface, modele: ModeleVue, versNettoyage: () -> Unit) {
             modifier = Modifier.fillMaxWidth().height(52.dp),
             enabled = !ui.enCours
         ) { Text("NETTOYAGE INTELLIGENT (rapide)") }
+
+        Carte {
+            Text("Outils", fontWeight = FontWeight.Bold)
+            Outil.entries.forEach { o ->
+                OutlinedButton(onClick = { ouvrir(o) }, modifier = Modifier.fillMaxWidth()) { Text(o.titre) }
+            }
+        }
 
         if (!ui.acces) Carte {
             Text("Autorisation nécessaire", fontWeight = FontWeight.Bold)

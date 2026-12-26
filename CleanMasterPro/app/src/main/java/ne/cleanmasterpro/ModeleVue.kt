@@ -18,6 +18,12 @@ import kotlinx.coroutines.withContext
 import ne.cleanmasterpro.core.Analyseur
 import ne.cleanmasterpro.core.Bilan
 import ne.cleanmasterpro.core.Element
+import ne.cleanmasterpro.core.Deplacement
+import ne.cleanmasterpro.core.Famille
+import ne.cleanmasterpro.core.Rangement
+import ne.cleanmasterpro.core.Similaires
+import ne.cleanmasterpro.data.Images
+import ne.cleanmasterpro.data.Rappel
 import ne.cleanmasterpro.core.Nettoyeur
 import ne.cleanmasterpro.core.Options
 import ne.cleanmasterpro.core.Resultat
@@ -38,6 +44,9 @@ data class Interface(
     val resultat: Resultat? = null,
     val selection: Set<String> = emptySet(),
     val bilan: Bilan? = null,
+    val similaires: List<List<Element>>? = null,
+    val plan: List<Deplacement>? = null,
+    val ranges: List<Deplacement> = emptyList(),
     val preferences: Preferences = Preferences()
 )
 
@@ -59,7 +68,7 @@ class ModeleVue(application: Application) : AndroidViewModel(application) {
         val p = ui.value.preferences
         ui.update {
             it.copy(enCours = true, suppression = false, message = "Préparation…", avancement = null,
-                resultat = null, selection = emptySet(), bilan = null)
+                resultat = null, selection = emptySet(), bilan = null, similaires = null)
         }
         tache = viewModelScope.launch {
             try {
@@ -112,7 +121,7 @@ class ModeleVue(application: Application) : AndroidViewModel(application) {
                 // L'annulation arrête avant le fichier suivant ; le bilan reste enregistré.
                 withContext(kotlinx.coroutines.NonCancellable) {
                     val bilan = withContext(Dispatchers.IO) {
-                        Nettoyeur.supprimer(choix, r.doublons, annule = { moi?.isActive == false }) { f, t ->
+                        Nettoyeur.supprimer(choix, r.doublons + ui.value.similaires.orEmpty(), annule = { moi?.isActive == false }) { f, t ->
                             ui.update { it.copy(message = "Suppression : $f / $t", avancement = f.toFloat() / t) }
                         }
                     }
@@ -120,7 +129,7 @@ class ModeleVue(application: Application) : AndroidViewModel(application) {
                         getApplication(), bilan.supprimes.map { it.chemin }.toTypedArray(), null, null
                     )
                     actualiser()
-                    ui.update { it.copy(bilan = bilan, resultat = null, selection = emptySet()) }
+                    ui.update { it.copy(bilan = bilan, resultat = null, selection = emptySet(), similaires = null) }
                     val effaces = bilan.supprimes.map { it.chemin }.toHashSet()
                     val parCategorie = r.parCategorie.mapNotNull { (cat, v) ->
                         val n = v.count { it.chemin in effaces }
@@ -134,10 +143,65 @@ class ModeleVue(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun chercherSimilaires() {
+        val images = ui.value.resultat?.familles?.get(Famille.IMAGES) ?: return
+        if (ui.value.enCours) return
+        ui.update { it.copy(enCours = true, message = "Préparation…", avancement = 0f, similaires = null, selection = emptySet()) }
+        tache = viewModelScope.launch {
+            try {
+                val groupes = withContext(Dispatchers.Default) {
+                    val empreintes = images.mapIndexedNotNull { i, e ->
+                        ensureActive()
+                        if (i % 20 == 0) ui.update {
+                            it.copy(message = "Photos comparées : $i / ${images.size}", avancement = i.toFloat() / images.size)
+                        }
+                        Images.empreinte(e.chemin)?.let { h -> e to h }
+                    }
+                    Similaires.grouper(empreintes, controle = { ensureActive() })
+                }
+                ui.update { it.copy(similaires = groupes) }
+            } finally {
+                ui.update { it.copy(enCours = false) }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun preparerRangement() {
+        viewModelScope.launch {
+            val plan = withContext(Dispatchers.IO) { Rangement.plan(Environment.getExternalStorageDirectory()) }
+            ui.update { it.copy(plan = plan) }
+        }
+    }
+
+    fun ranger() {
+        val plan = ui.value.plan ?: return
+        viewModelScope.launch {
+            val faits = withContext(Dispatchers.IO) { Rangement.appliquer(plan) }
+            signaler(faits)
+            // Les chemins ont changé : l'ancienne analyse n'est plus valable.
+            ui.update { it.copy(plan = null, ranges = it.ranges + faits, resultat = null, selection = emptySet(), similaires = null) }
+        }
+    }
+
+    fun annulerRangement() {
+        val faits = ui.value.ranges
+        viewModelScope.launch {
+            val restes = withContext(Dispatchers.IO) { Rangement.annuler(faits) }
+            signaler(faits)
+            ui.update { it.copy(ranges = restes, plan = null, resultat = null, selection = emptySet(), similaires = null) }
+        }
+    }
+
+    private fun signaler(d: List<Deplacement>) {
+        MediaScannerConnection.scanFile(getApplication(), d.flatMap { listOf(it.de, it.vers) }.toTypedArray(), null, null)
+    }
+
     fun fermerBilan() = ui.update { it.copy(bilan = null) }
 
     fun changer(p: Preferences) {
         reglages.ecrire(p)
+        Rappel.programmer(getApplication(), p.rappel)
         ui.update { it.copy(preferences = p) }
     }
 

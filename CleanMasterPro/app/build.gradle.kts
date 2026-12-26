@@ -13,8 +13,8 @@ android {
         applicationId = "ne.cleanmasterpro"
         minSdk = 29 // Android 10
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
 
     val keystorePath = System.getenv("CX_KEYSTORE_PATH")

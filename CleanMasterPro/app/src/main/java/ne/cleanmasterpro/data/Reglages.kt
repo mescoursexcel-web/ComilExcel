@@ -8,7 +8,8 @@ enum class Theme(val titre: String) { SYSTEME("Automatique"), CLAIR("Clair"), SO
 data class Preferences(
     val theme: Theme = Theme.SYSTEME,
     val seuilMo: Int = 100,
-    val categories: Set<Categorie> = Categorie.entries.toSet()
+    val categories: Set<Categorie> = Categorie.entries.toSet(),
+    val rappel: Boolean = false
 )
 
 class Reglages(contexte: Context) {
@@ -21,7 +22,8 @@ class Reglages(contexte: Context) {
             p.getInt("seuil", defaut.seuilMo),
             p.getStringSet("categories", null)
                 ?.mapNotNull { n -> Categorie.entries.firstOrNull { it.name == n } }?.toSet()
-                ?: defaut.categories
+                ?: defaut.categories,
+            p.getBoolean("rappel", false)
         )
     }
 
@@ -30,6 +32,7 @@ class Reglages(contexte: Context) {
             .putString("theme", v.theme.name)
             .putInt("seuil", v.seuilMo)
             .putStringSet("categories", v.categories.map { it.name }.toSet())
+            .putBoolean("rappel", v.rappel)
             .apply()
     }
 }
