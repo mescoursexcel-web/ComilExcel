@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Trois éclats : un grand et deux petits -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M50,32 Q54,50 72,54 Q54,58 50,76 Q46,58 28,54 Q46,50 50,32 Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M71,31 Q73,38 80,40 Q73,42 71,49 Q69,42 62,40 Q69,38 71,31 Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M69,63 Q70,69 76,70 Q70,71 69,77 Q68,71 62,70 Q68,69 69,63 Z" />
+</vector>
