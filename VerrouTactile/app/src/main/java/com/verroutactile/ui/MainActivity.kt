@@ -86,7 +86,7 @@ class MainActivity : BaseActivity() {
     }
 
     override fun onPinChanged() {
-        findViewById<EditText>(R.id.editPin).setText("")
+        findViewById<EditText>(R.id.editPin).apply { setText(""); clearFocus() }
         refresh()
     }
 
