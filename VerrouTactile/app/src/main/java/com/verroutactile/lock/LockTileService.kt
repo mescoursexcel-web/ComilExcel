@@ -1,4 +1,6 @@
-package com.verroutactile
+package com.verroutactile.lock
+
+import com.verroutactile.R
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent
@@ -13,7 +15,7 @@ class LockTileService : TileService() {
 
     override fun onStartListening() {
         qsTile?.apply {
-            state = if (LockService.isLocked) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            state = if (LockService.state == LockState.LOCKED) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             icon = Icon.createWithResource(this@LockTileService, R.drawable.ic_lock)
             label = getString(R.string.tile_label)
             updateTile()

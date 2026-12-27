@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/page">
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"><LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/bg_header" android:gravity="center_vertical" android:padding="16dp" android:paddingBottom="28dp">
+  <ImageView android:id="@+id/btnBack" android:layout_width="44dp" android:layout_height="44dp" android:padding="10dp" android:background="@drawable/bg_round" android:src="@drawable/ic_back" android:contentDescription="Retour"/>
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="14dp" android:id="@+id/txtHeader" android:text="Mode d’emploi" android:textColor="#FFFFFF" android:textSize="22sp" android:textStyle="bold"/>
+</LinearLayout>
+ <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp"/>
+</LinearLayout>
+</ScrollView>

@@ -1,27 +1,29 @@
-# Verrou Tactile
+# Verrou Tactile 2.0
 
-Application Android qui bloque l'écran tactile pendant que les enfants regardent une vidéo.
-La vidéo continue de jouer (YouTube, galerie, etc.), mais les touchers n'ont plus d'effet.
+Bloque les touchers pendant que les enfants regardent une vidéo. La vidéo et le son continuent.
 
-## Fonctionnement
-- Une couche transparente se pose par-dessus toutes les applications et absorbe les touchers.
-- **Verrouiller** : bouton dans l'appli, tuile « Verrou tactile » dans les réglages rapides, ou bouton dans la notification. Un délai (3, 5 ou 10 s) laisse le temps de lancer la vidéo.
-- **Déverrouiller** : appui long de 2 s sur le petit cadenas en haut à droite, puis code parent à 4 chiffres.
-- 3 codes faux → le clavier se bloque pendant 30 s.
-- Option : garder l'écran allumé pendant le verrouillage.
-- Code oublié : redémarrer le téléphone retire le verrou.
+## Installation
+1. Installer `VerrouTactile.apk` (page *Releases* › « Verrou Tactile – dernière version »).
+2. Accorder « Afficher par-dessus les autres applis ».
+3. Choisir un code parent à 4 chiffres.
+4. Facultatif : ajouter la tuile « Verrou tactile » aux réglages rapides.
+
+## Utilisation
+- **Verrouiller** : bouton de l'application, tuile ou notification (délai 3, 5 ou 10 s).
+- **Déverrouiller** : appui de 2 s sur le cadenas, puis code. 3 erreurs = 30 s d'attente.
+- **Code oublié** : redémarrer le téléphone, puis Paramètres › « Code oublié ? » (verrouillage d'écran du téléphone).
 
 ## Limites d'Android
-Les boutons système (Accueil, Retour, gestes de navigation) et le volet de notifications
-ne peuvent pas être bloqués par une application ordinaire. Pour les bloquer aussi, activez
-l'**épinglage d'application** d'Android (Paramètres › Sécurité › Épinglage d'application)
-et épinglez l'application vidéo avant de verrouiller.
+- Accueil, Retour, gestes et notifications ne sont pas bloquables par une application ordinaire
+  (utiliser l'épinglage d'application ; résultat variable selon les marques).
+- Certaines applications (banque, paramètres système) masquent les couches superposées.
+- Android 14+ : service au premier plan de type `specialUse`, à justifier sur Google Play.
+- TECNO, Infinix, Xiaomi : l'économie de batterie peut arrêter le service.
 
-## Compiler
-**Android Studio** : Fichier › Ouvrir › dossier `VerrouTactile`, puis Build › Build APK(s).
+## Code
+`ui/` écrans · `lock/` service, couche, tuile · `data/` code et réglages · `permission/` · `notification/`.
+Tests : `./gradlew testReleaseUnitTest` ; essai complet : `outils/essai.py` (émulateur).
 
-**GitHub** : ce dossier est dans le dépôt ComilExcel. Chaque envoi qui modifie `VerrouTactile/`
-lance l'action « Verrou Tactile – Construire l'APK ». L'APK se télécharge dans la page *Releases*
-(version « Verrou Tactile – dernière version ») ou dans *Actions* › *Artifacts* › `VerrouTactile-apk`.
-
-Android 8.0 minimum.
+## Signature stable (indispensable pour les mises à jour et Google Play)
+Ajouter les secrets du dépôt `VT_KEYSTORE_B64` (clé `.jks` en base64, alias `verroutactile`)
+et `VT_KEYSTORE_PASSWORD`. Le fichier `.aab` est alors produit.

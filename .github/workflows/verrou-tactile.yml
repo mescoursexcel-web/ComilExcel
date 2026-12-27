@@ -23,20 +23,69 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v5
-      - name: Construction de l'APK
-        run: chmod +x gradlew && ./gradlew assembleRelease --stacktrace
-      - name: Renommer l'APK
-        run: cp app/build/outputs/apk/release/app-release.apk VerrouTactile.apk
+      - name: Clé de signature (secret du dépôt, si présent)
+        env:
+          VT_KEYSTORE_B64: ${{ secrets.VT_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$VT_KEYSTORE_B64" ]; then
+            printf '%s' "$VT_KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/verrou.jks"
+            echo "VT_KEYSTORE_PATH=$RUNNER_TEMP/verrou.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Tests et construction
+        env:
+          VT_KEYSTORE_PASSWORD: ${{ secrets.VT_KEYSTORE_PASSWORD }}
+        run: chmod +x gradlew && ./gradlew testReleaseUnitTest assembleRelease bundleRelease --stacktrace
+      - name: Rassembler les fichiers
+        run: |
+          mkdir -p sortie
+          cp app/build/outputs/apk/release/app-release.apk sortie/VerrouTactile.apk
+          if [ -n "$VT_KEYSTORE_PATH" ]; then cp app/build/outputs/bundle/release/app-release.aab sortie/VerrouTactile.aab; fi
       - uses: actions/upload-artifact@v6
         with:
           name: VerrouTactile-apk
-          path: VerrouTactile/VerrouTactile.apk
-      - name: Publier l'APK (page Releases)
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
+          path: VerrouTactile/sortie/
+
+  essai:
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v6
+        with:
+          name: VerrouTactile-apk
+          path: sortie
+      - name: Activer KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Essai sur téléphone virtuel
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: python3 VerrouTactile/outils/essai.py sortie/VerrouTactile.apk captures
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: VerrouTactile-captures
+          path: captures/
+
+  publier:
+    needs: essai
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: VerrouTactile-apk
+          path: sortie
+      - uses: softprops/action-gh-release@v2
         with:
           tag_name: verrou-tactile
           name: Verrou Tactile – dernière version
-          body: APK de Verrou Tactile construit automatiquement à partir du dernier envoi sur main.
-          files: VerrouTactile/VerrouTactile.apk
+          body: APK de Verrou Tactile, essayé automatiquement sur un téléphone virtuel.
+          files: sortie/*
           make_latest: false

@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
+        android:name=".App"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
@@ -14,18 +15,22 @@
         android:theme="@style/AppTheme">
 
         <activity
-            android:name=".MainActivity"
+            android:name=".ui.MainActivity"
             android:exported="true"
-            android:launchMode="singleTop">
+            android:launchMode="singleTop"
+            android:theme="@style/SplashTheme"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".ui.SettingsActivity" android:exported="false" />
+        <activity android:name=".ui.HelpActivity" android:exported="false" />
 
         <!-- Activité invisible : lance le verrouillage depuis la tuile ou la notification -->
         <activity
-            android:name=".LaunchLockActivity"
+            android:name=".lock.LaunchLockActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -33,7 +38,7 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <service
-            android:name=".LockService"
+            android:name=".lock.LockService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
@@ -42,7 +47,7 @@
         </service>
 
         <service
-            android:name=".LockTileService"
+            android:name=".lock.LockTileService"
             android:exported="true"
             android:icon="@drawable/ic_lock"
             android:label="@string/tile_label"
