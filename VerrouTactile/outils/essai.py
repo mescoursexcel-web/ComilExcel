@@ -28,6 +28,7 @@ def find(rid):
         W, H = screen()
         sh(f"input swipe {W // 2} {H * 3 // 4} {W // 2} {H * 2 // 5} 400")
         time.sleep(1)
+    shot("erreur")
     raise SystemExit(f"ECHEC : élément introuvable : {rid}")
 
 def tap(rid):
@@ -79,6 +80,7 @@ def all_keys_visible():
 adb("root"); time.sleep(3); adb("wait-for-device")
 print(adb("install", "-r", APK))
 sh("settings put global window_animation_scale 0")
+sh("settings put global animator_duration_scale 0")
 sh("settings put global transition_animation_scale 0")
 sh(f"appops set {P} SYSTEM_ALERT_WINDOW allow")
 sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS")

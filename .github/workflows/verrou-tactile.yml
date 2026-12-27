@@ -67,6 +67,20 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: python3 VerrouTactile/outils/essai.py sortie/VerrouTactile.apk captures
+      - name: Aperçu des captures dans le journal
+        if: always()
+        run: |
+          pip install -q pillow
+          python3 - <<'PY'
+          import base64, glob, io, os
+          from PIL import Image
+          for f in sorted(glob.glob("captures/*.png")):
+              im = Image.open(f).convert("RGB")
+              im.thumbnail((540, 540))
+              b = io.BytesIO()
+              im.save(b, "JPEG", quality=70)
+              print("IMG", os.path.basename(f)[:-4], base64.b64encode(b.getvalue()).decode())
+          PY
       - uses: actions/upload-artifact@v6
         if: always()
         with:
