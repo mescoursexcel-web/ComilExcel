@@ -17,7 +17,7 @@ def shot(name):
         subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=True)
 
 def find(rid):
-    for _ in range(6):
+    for _ in range(10):
         sh("uiautomator dump /sdcard/u.xml")
         xml = sh("cat /sdcard/u.xml")
         m = re.search(rf'resource-id="{P}:id/{rid}".*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
@@ -25,7 +25,8 @@ def find(rid):
             x1, y1, x2, y2 = map(int, m.groups())
             if y2 - y1 > 20:
                 return (x1 + x2) // 2, (y1 + y2) // 2
-        sh("input swipe 500 1500 500 900 300")
+        W, H = screen()
+        sh(f"input swipe {W // 2} {H * 3 // 4} {W // 2} {H * 2 // 5} 400")
         time.sleep(1)
     raise SystemExit(f"ECHEC : élément introuvable : {rid}")
 
